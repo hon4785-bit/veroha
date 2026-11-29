@@ -1,9 +1,9 @@
 # VEROHA Target Architecture
 
-**Status:** Day 1 implementation baseline
-**Scope:** Local application and CI foundations exist; AWS provisioning and deployment have not been done.
+**Status:** Day 1 foundation; marketing landing page deployed
+**Scope:** The static frontend landing page is live on Amplify. The API and ecommerce workflows are not deployed.
 
-The repository contains local frontend, backend, Terraform, and CI foundations. No AWS resources or remote CI/CD deployments are asserted as existing; source files alone do not prove provisioning or deployment.
+The repository contains frontend, backend, Terraform, and CI foundations. Current verified deployments and infrastructure are recorded in [Day 1 deployment status](../operations/day1-deployment-status.md). The target architecture below is not a statement that all target resources exist.
 
 ## Objective
 

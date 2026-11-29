@@ -28,14 +28,27 @@ read-only mode. The lock file is intentionally not ignored.
 
 ## Environment and state preparation
 
-Do not use the examples as live backend configuration without review. For each
-environment, an authorized human must first arrange an existing S3 state
-bucket in `ap-south-1`, ideally in a separate account, with versioning,
-public access blocked, service-managed encryption, restricted TLS-only access,
+The dev state backend is bootstrapped outside this Terraform root in
+`ap-south-1`. Its bucket is `veroha-tfstate-807128273165-ap-south-1` and its
+key is `veroha/dev/terraform.tfstate`. Versioning, AES-256 server-side
+encryption, all S3 public-access blocks, and a TLS-only bucket policy were
+verified. Terraform 1.10.5 native S3 lock files are enabled. The bucket is
+not managed by this root; document and review any future bootstrap changes.
+The current state contains no managed infrastructure resources.
+
+The local `environments/dev.backend.hcl` supplies this backend configuration
+and is ignored by Git. Never commit backend files containing credentials or
+Terraform state. State can contain secrets: restrict read access as well as
+write access. The authenticated bootstrap used the AWS CLI console login as
+the root principal; replace root operations with a least-privilege role before
+provisioning application resources. The current dev plan is a no-op because
+this root intentionally contains no AWS resource declarations.
+
+For UAT and production, an authorized human must arrange separate backend
+storage and policies before use. Prefer separate accounts/buckets, versioning,
+service-managed encryption, public access blocked, TLS-only access,
 least-privilege access including the `.tflock` object, audit logging, retention
-and tested recovery. State can contain secrets: restrict read access as well as
-write access. State bootstrapping is intentionally outside this root. Never
-put credentials or actual secrets in backend files or Terraform variables.
+and tested recovery.
 
 Copy the relevant `.backend.hcl.example` to the same name without `.example`,
 replace its bucket placeholder, and confirm the key, bucket, account and
