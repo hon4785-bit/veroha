@@ -13,7 +13,7 @@
 | Amplify source automation | BLOCKED | Manual ZIP deployment; GitHub auto-build is disabled |
 | Amplify custom domain / Route 53 | NOT REQUIRED | No custom domain or hosted zone configured |
 | Terraform dev state | PROVISIONED | S3 bucket `veroha-tfstate-807128273165-ap-south-1`, key `veroha/dev/terraform.tfstate` |
-| Terraform application resources | TERRAFORM ONLY | No AWS resource blocks exist; dev plan has zero changes |
+| Terraform application resources | BLOCKED | No AWS resource blocks exist; dev plan has zero changes |
 | Backend API / Docker / ECR / ECS / ALB | BLOCKED | Docker unavailable; app requires `DATABASE_URL`; no VEROHA database secret or ECS resources |
 | Cognito / Razorpay / checkout | BLOCKED | Not implemented or provisioned |
 | Existing `app-prod-pg` RDS | PROVISIONED (pre-existing) | Not modified or connected; ownership is unconfirmed |
