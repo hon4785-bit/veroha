@@ -33,6 +33,12 @@ jobs:
         run: terraform -chdir=infrastructure validate
       - name: Run offline Terraform plan tests
         run: terraform -chdir=infrastructure test -test-directory=tests
+      - name: Initialize Amplify DEV without backend
+        run: terraform -chdir=infrastructure/amplify-dev init -backend=false -input=false -lockfile=readonly
+      - name: Validate Amplify DEV
+        run: terraform -chdir=infrastructure/amplify-dev validate
+      - name: Test Amplify DEV plan
+        run: terraform -chdir=infrastructure/amplify-dev test
 
   app:
     name: ${{ matrix.app }} checks
