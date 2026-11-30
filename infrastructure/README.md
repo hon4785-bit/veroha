@@ -81,14 +81,18 @@ The dev state backend is bootstrapped outside this Terraform root in
 all S3 public-access blocks, and a TLS-only bucket policy were verified.
 Terraform 1.10.5 native S3 lock files are enabled. The bucket is not managed by
 this root. The existing remote state was previously initialized with no
-managed resources; this new foundation has not been applied.
+managed resources; this new foundation has not been applied. The separate
+[`amplify-dev`](./amplify-dev/README.md) root manages the DEV frontend branch
+with a different state key.
 
 The local `environments/dev.backend.hcl` supplies this backend configuration
 and is ignored by Git. Never commit backend files containing credentials or
 Terraform state. State can contain secrets: restrict read access as well as
 write access. The authenticated bootstrap used the AWS CLI console login as
-the root principal; replace root operations with a least-privilege identity
-before provisioning application resources.
+the root principal. A least-privilege identity is required as the steady
+state; the owner explicitly authorized temporary root use for the critical
+delivery. Do not interpret that exception as approval for other privileged
+operations or unapproved costs.
 
 For UAT and production, an authorized human must arrange separate backend
 storage and policies before use. This root is DEV-only. Prefer separate
@@ -103,11 +107,12 @@ plan, verify the AWS identity, backend bucket/key, account ID, environment
 and plan together. Do not migrate or overwrite state without explicit human
 approval.
 
-For an approved dev plan, first verify the authenticated principal is a
-short-lived, appropriately scoped non-root identity, and confirm the matching
-dev state bucket/key and target account. The local sample backend currently
-names the `veroha-terraform` profile; do not use a root session. If identity
-or state ownership is uncertain, stop before planning.
+For an approved dev plan, first verify the authenticated principal, its
+authorization, and the matching dev state bucket/key and target account. Use
+a short-lived, appropriately scoped non-root identity unless an explicit
+owner exception applies. The local sample backend names the
+`veroha-terraform` profile. If identity or state ownership is uncertain,
+stop before planning.
 
 ```sh
 terraform -chdir=infrastructure init -reconfigure -input=false \
