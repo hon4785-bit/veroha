@@ -22,6 +22,8 @@ credentials. HTTPS is required except for local HTTP on localhost, 127.0.0.1
 or ::1. A local API could use `http://localhost:3001`. Rebuild and redeploy
 when the URL changes. Missing/invalid configuration and network failures show
 safe messages; no catalog data is bundled as a fallback.
+The homepage shows the catalog link only when a valid API base is configured
+at build time. Configuration alone does not prove that the API is healthy.
 
 The browser calls `GET /v1/products` and `GET /v1/products/:slug` on that base.
 Category is a free-text filter because the agreed contract has no category-list

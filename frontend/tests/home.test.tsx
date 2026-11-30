@@ -25,6 +25,19 @@ test("teaser does not present catalog or purchase information", () => {
   assert.doesNotMatch(html, /₹|add to cart|buy now/i);
 });
 
+test("catalog navigation is shown only when the catalog API is configured", () => {
+  const original = process.env.NEXT_PUBLIC_API_BASE_URL;
+  try {
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    assert.doesNotMatch(renderToStaticMarkup(<Home />), /Browse products/);
+    process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.test";
+    assert.match(renderToStaticMarkup(<Home />), /Browse products/);
+  } finally {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    else process.env.NEXT_PUBLIC_API_BASE_URL = original;
+  }
+});
+
 test("canonical and share URLs require a valid HTTPS origin", () => {
   assert.equal(createMetadata().alternates, undefined);
   for (const value of ["not a URL", "http://example.com", "https://example.com/path", "https://user:pass@example.com"]) {
