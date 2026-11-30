@@ -1,6 +1,6 @@
 # VEROHA API Contract Boundaries
 
-**Status:** Boundary plan; the Phase A public catalog routes below are implemented.
+**Status:** Boundary plan; the Phase A public catalog and guest cart routes below are implemented.
 
 ## Transport boundary
 
@@ -73,6 +73,81 @@ only through the approved deployment process after database backup and review.
 Rollback requires a separately reviewed migration and may destroy catalog data;
 do not drop tables in a live environment without human approval. Media
 publication and catalog administration remain out of scope.
+
+## Guest cart foundation
+
+**Disabled by default:** every `/v1/cart` route, including preflight, returns
+503 with the standard safe error envelope and `Cache-Control: no-store`; no
+cart CORS headers are sent. The server-side `ENABLE_GUEST_CART` accepts only
+the exact strings `true` or `false` (unset means false). `true` is currently
+rejected at startup when `NODE_ENV=production`; it is for isolated local
+development and testing only. Do not expose a non-production instance with
+the flag enabled. Production enablement requires verified distributed abuse
+controls, monitoring and a separately reviewed change to this restriction.
+
+Only guest carts are implemented. Each cart is owned by possession of a
+server-generated 256-bit bearer secret; there is no customer identity, account
+linking, merge or recovery. A lost or stolen token means loss of access or
+compromise of the cart. Treat it as a credential: transmit only over HTTPS,
+never put it in URLs or logs, and protect it from browser script exposure.
+The database stores only its SHA-256 hash. Cart credentials must not be sent to
+analytics or third parties. Cross-origin cart access is disabled by default.
+`CART_CORS_ORIGINS` may explicitly list up to 20 comma-separated exact,
+canonical trusted origins (no wildcard, paths or credentials). HTTPS is required;
+HTTP loopback origins are permitted only outside production. Only cart root
+GET/POST and item PUT/DELETE routes receive matching-origin CORS headers.
+Preflight permits only `Authorization` and `Content-Type`, with no cookie
+credentials. Untrusted origins receive no allow-origin header; CORS is not
+authentication or an abuse control. Secure client token storage remains
+necessary. Catalog GET CORS is unchanged. Cart responses, including errors,
+are `Cache-Control: no-store`.
+
+- `POST /v1/cart`: creates an empty cart; 201 `{ token, expiresAt }`. The
+  token is a 43-character base64url secret. `expiresAt` is an ISO timestamp,
+  fixed at creation to 30 days; use `Authorization: Bearer <token>` on every
+  subsequent request. Expiration does not slide. Missing, malformed, unknown
+  or expired credentials return 401 with the standard safe error envelope.
+- `GET /v1/cart`: 200 cart snapshot.
+- `PUT /v1/cart/items/:slug`: body `{ "quantity": integer }`, 1–99;
+  adds a product or sets its absolute quantity (not an increment). Slug uses
+  the catalog slug rules. Other body fields, including prices, are rejected
+  with 400. A missing product returns 404; inactive products, insufficient
+  stock or adding a 51st distinct product return 409. Repeating a set has the
+  same effect, subject to current catalog availability.
+- `DELETE /v1/cart/items/:slug`: removes the product; 200 cart snapshot,
+  including when the item was absent. Slug validation still applies.
+
+The snapshot is `{ items, subtotalPaise, discountPaise,
+merchandiseTotalPaise, allItemsAvailable }`. Each item is `{ slug, sku, name,
+quantity, unitPricePaise, lineSubtotalPaise, availability }`, ordered by slug.
+Availability is `available`, `inactive`, or `insufficient_stock`. Inactive or
+out-of-stock items remain visible and removable. Current catalog prices are
+used on each response; subtotal includes all lines, including unavailable
+ones. `discountPaise` is always zero (placeholder, no coupon support);
+`merchandiseTotalPaise` is subtotal less that discount, **not** a payable
+amount. Tax, shipping and checkout pricing are not implemented. Empty carts
+have `allItemsAvailable: true`; this does not imply checkout eligibility.
+
+Cart writes are serialized per cart; item changes validate current stock and
+active status while holding a product row lock. Reads reflect catalog data
+observed during the request, not a guaranteed cross-product atomic snapshot.
+Inventory is not reserved; price, active status and stock
+can change immediately after any response. Checkout must independently
+revalidate and calculate authoritative totals. Catalog has one SKU per
+product, not variants.
+
+The additive `20261201010000_guest_cart` migration creates empty cart tables,
+foreign keys and quantity constraints; it does not modify existing products.
+Products referenced by carts cannot be deleted until those items are removed.
+Expired carts are inaccessible but are not automatically purged. An
+operator-run, bounded, dry-run-by-default cleanup command is documented in the
+backend README; production deletion requires human approval. Apply/roll back
+only through reviewed database procedures; rollback can destroy cart data.
+**Production exposure is blocked** until distributed rate limiting and WAF
+abuse controls for cart creation and credential attempts are designed,
+deployed and verified, and cleanup, monitoring and capacity management are
+operational. Cleanup alone cannot prevent storage exhaustion. No in-process
+limit is a substitute for distributed abuse controls.
 
 ## Contract principles
 

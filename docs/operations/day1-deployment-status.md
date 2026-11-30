@@ -17,6 +17,7 @@
 | Terraform application resources | BLOCKED | DEV foundation plan has 42 additions and no changes or deletions; apply is pending cost approval |
 | Backend API / Docker / ECR / ECS / ALB | BLOCKED | Backend image built and tested locally; no image was pushed and no VEROHA ECS/RDS resources have been applied |
 | Product catalog | BLOCKED | UI deployed to DEV without an API; catalog and migrations tested locally but not deployed as a working service |
+| Guest cart | IMPLEMENTED LOCALLY | Default-disabled prototype; local browser-to-PostgreSQL journey passed with synthetic data; not deployed |
 | Cognito / Razorpay / checkout | BLOCKED | Not implemented or provisioned |
 | Existing `app-prod-pg` RDS | PROVISIONED (pre-existing) | Not modified or connected; ownership is unconfirmed |
 | Existing `app-dev-ec2` | PROVISIONED (pre-existing) | Not modified |
@@ -36,6 +37,8 @@
   `/products` and `/product?slug=...` served the correct static shells in
   DEV, including direct refresh; an unknown path ended in HTTP 404. The
   production `main` site was not redeployed.
+- The owner subsequently selected the existing `main` URL as the sole URL
+  for use. The DEV branch remains provisioned; deleting it requires approval.
 
 ## Terraform state
 
@@ -57,7 +60,10 @@
 - No root access keys were created. AWS credentials and GitHub tokens were not committed.
 - Existing RDS `app-prod-pg` remains private, encrypted, and deletion-protected. It has one-day backup retention, is not Multi-AZ, has no managed master secret reported, and was not accessed or changed.
 - No database connection, product/catalog, customer authentication, cart, checkout, payment, order, or admin workflow is live.
-- The current DEV infrastructure code intentionally starts ECS at desired count zero. An immutable image, reviewed plan, scoped non-root AWS identity, and human-approved apply are required before any task can run. HTTP is used unless a validated ACM certificate ARN is supplied; WAF is not included in this DEV milestone.
+- The current DEV infrastructure code intentionally starts ECS at desired count zero. An immutable image, reviewed plan, authorized short-lived AWS identity, and human-approved apply are required before any task can run. HTTP is used unless a validated ACM certificate ARN is supplied; WAF is not included in this DEV milestone.
+- Guest-cart endpoints default to disabled and cannot be enabled in the
+  production runtime. Distributed abuse controls, retention operations and a
+  safer browser credential design must be reviewed before public use.
 - Do not describe the VEROHA ecommerce platform as production-ready. Only the marketing landing page is publicly deployed.
 
 ## Verification commands
@@ -71,3 +77,6 @@
 - DEV: deployment job succeeded; homepage, logo and product shells returned
   HTTP 200, and desktop/mobile Chromium verified navigation, direct detail
   query preservation and the unconfigured-catalog message.
+- Guest cart: desktop/mobile Playwright tests used mocked synthetic responses;
+  a separate local Chromium test exercised the real API and a disposable
+  PostgreSQL database through add, refresh, quantity change and removal.

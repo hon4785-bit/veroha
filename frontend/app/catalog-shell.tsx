@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CartLink } from "./cart-context";
 import "./catalog.css";
 
 export function CatalogShell({ children }: { children: ReactNode }) {
@@ -14,6 +15,7 @@ export function CatalogShell({ children }: { children: ReactNode }) {
         <nav aria-label="Catalog navigation">
           <Link href="/">Our story</Link>
           <a href="/products">Products</a>
+          <CartLink />
         </nav>
       </header>
       <main id="catalog-main" className="catalog-main">{children}</main>

@@ -30,13 +30,11 @@ string. Product URLs are `/product?slug=...`, with the slug encoded. Relative
 image URLs are resolved against the configured API base; use publicly
 reachable HTTPS images on an HTTPS site.
 
-**Amplify deployment blocker:** no catalog clean-URL rewrite configuration is
-provided or verified in this repository. Before deployment, confirm that the
-target host serves `/products` from `/products.html` and `/product` from
-`/product.html`, or configure narrowly scoped 200 rewrites for those routes.
-Preserve query strings (including `slug`), assets and normal 404 handling; do
-not use an unverified catch-all. Verify direct visits and refreshes on the
-actual Amplify environment. No live hosting change is made here.
+On the manually deployed Amplify DEV branch, direct visits and refreshes of
+`/products` and `/product?slug=...` served the expected shells, while an
+unknown route returned 404 after redirect. No API is configured there yet.
+Verify the same behavior on each deployment target; do not assume production
+routing matches DEV or use an unverified catch-all rewrite.
 
 Deploy the contents of `out/` to a static host that serves `/products` and
 `/product` as their exported HTML files and preserves query strings, including
@@ -46,6 +44,26 @@ be reachable by the visitor, not just by the build server. The backend permits
 cross-origin, credential-free GET requests to its two public catalog routes.
 Any intervening proxy or WAF must preserve the CORS response header. Same-origin
 hosting via an existing approved proxy is another option.
+
+## Experimental guest cart
+
+The guest cart is disabled by default. For local testing only, set
+`NEXT_PUBLIC_ENABLE_GUEST_CART=true` and a reachable
+`NEXT_PUBLIC_API_BASE_URL` at build time, then rebuild. A separate cart CORS
+allowlist is required when frontend and API origins differ. The cart is not
+connected to customer accounts, coupons, tax, shipping, checkout or payment.
+Prices and stock are revalidated by the backend, but stock is not reserved.
+
+The browser stores a 30-day guest bearer credential in local storage to
+preserve the cart across visits. This credential is accessible to scripts on
+the origin, including injected scripts. Review XSS controls, token storage,
+backend abuse/rate limits and retention before enabling this feature on a
+public deployment. Do not send the credential to analytics or place it in a
+URL. The selected public main site currently has no backend and the feature is disabled.
+This prototype requires the Web Locks API to coordinate guest-cart changes
+across tabs; unsupported browsers show an error. It cannot synchronize
+separate devices or other API clients. Verify `/cart` routing separately on
+each static host.
 
 Set `NEXT_PUBLIC_SITE_URL` at build time to the verified HTTPS site origin (for example, `https://example.com`) to emit an absolute canonical and Open Graph URL. Until an origin is confirmed, these URLs are intentionally omitted rather than pointing to a placeholder. Share metadata uses a text-only summary; no unapproved imagery or product information is included.
 

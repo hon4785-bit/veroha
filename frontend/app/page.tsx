@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { CartLink } from "./cart-context";
 
 const navigation = [
   { href: "#story", label: "Our story" },
@@ -14,6 +15,7 @@ function NavigationLinks() {
           {item.label}
         </a>
       ))}
+      <CartLink />
     </>
   );
 }

@@ -22,7 +22,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://127.0.0.1:43127");
     const pathname = decodeURIComponent(url.pathname);
-    const cleanRoutes = { "/": "/index.html", "/products": "/products.html", "/product": "/product.html" };
+    const cleanRoutes = { "/": "/index.html", "/products": "/products.html", "/product": "/product.html", "/cart": "/cart.html" };
     const filename = resolve(root, `.${cleanRoutes[pathname] ?? pathname}`);
     if (!filename.startsWith(root + sep)) {
       res.writeHead(404).end();

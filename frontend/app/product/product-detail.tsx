@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CatalogError, fetchProduct } from "@/lib/catalog";
 import type { Product } from "@/lib/catalog";
 import { ProductPricing } from "../product-pricing";
+import { cartErrorMessage, useCart } from "../cart-context";
 
 type State =
   | { status: "loading" }
@@ -55,6 +56,8 @@ export function ProductDetail() {
 
 export function ProductContent({ product }: { product: Product }) {
   const [selected, setSelected] = useState(0);
+  const [added, setAdded] = useState(false);
+  const cart = useCart();
   const image = product.images[selected];
   return (
     <article className="product-detail">
@@ -81,6 +84,15 @@ export function ProductContent({ product }: { product: Product }) {
         <h1>{product.name}</h1>
         <p className="product-sku">SKU: {product.sku}</p>
         <ProductPricing product={product} />
+        {cart.enabled && (
+          <div className="cart-action">
+            <button type="button" disabled={!product.inStock || cart.busy || cart.loading}
+              onClick={() => { setAdded(false); void cart.add(product.slug).then(setAdded); }}>
+              Add to cart
+            </button>
+            <p role="status">{cart.error ? cartErrorMessage(cart.error) : added ? "Added to cart." : ""}</p>
+          </div>
+        )}
         {product.shortDescription.trim() && <p className="detail-description">{product.shortDescription}</p>}
         {product.description.trim() && <p className="detail-description">{product.description}</p>}
         {product.fragranceDetails?.trim() && (

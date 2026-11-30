@@ -10,8 +10,13 @@ async function bootstrap(): Promise<void> {
   const logger = new JsonLogger();
   const app = await NestFactory.create(AppModule, { logger, abortOnError: false });
   app.enableShutdownHooks();
-  configureApp(app, logger);
-  const port = app.get(ConfigService<Environment, true>).get('PORT', { infer: true });
+  const config = app.get(ConfigService<Environment, true>);
+  configureApp(
+    app, logger,
+    config.get('CART_CORS_ORIGINS', { infer: true }),
+    config.get('ENABLE_GUEST_CART', { infer: true }),
+  );
+  const port = config.get('PORT', { infer: true });
   await app.listen(port, '0.0.0.0');
   logger.started(port);
 }

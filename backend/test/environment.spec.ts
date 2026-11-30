@@ -8,6 +8,8 @@ describe('environment validation', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       DATABASE_URL: database,
+      CART_CORS_ORIGINS: [],
+      ENABLE_GUEST_CART: false,
     });
     expect(validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'test', PORT: '8080' }).PORT).toBe(8080);
   });
@@ -53,5 +55,35 @@ describe('environment validation', () => {
 
   it('rejects an unknown environment', () => {
     expect(() => validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'staging' })).toThrow('NODE_ENV');
+  });
+
+  it('accepts explicit canonical trusted origins and local HTTP only outside production', () => {
+    expect(validateEnvironment({
+      DATABASE_URL: database, CART_CORS_ORIGINS: 'https://store.example, http://localhost:3000,https://store.example',
+    }).CART_CORS_ORIGINS).toEqual(['https://store.example', 'http://localhost:3000']);
+    expect(validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'production', CART_CORS_ORIGINS: 'https://store.example' }).CART_CORS_ORIGINS)
+      .toEqual(['https://store.example']);
+  });
+
+  it.each(['*', 'null', 'https://*.example.com', 'https://user:pass@store.example',
+    'https://store.example/', 'https://store.example/path', 'https://store.example?x=1',
+    'http://store.example', 'https://store.example,', 'https://STORE.example'])('rejects unsafe origin %s', (origin) => {
+    expect(() => validateEnvironment({ DATABASE_URL: database, CART_CORS_ORIGINS: origin })).toThrow('CART_CORS_ORIGINS');
+  });
+
+  it('rejects localhost HTTP in production', () => {
+    expect(() => validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'production', CART_CORS_ORIGINS: 'http://localhost:3000' })).toThrow('CART_CORS_ORIGINS');
+  });
+
+  it('only enables guest carts when explicitly set to true in a non-production environment', () => {
+    expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'false' }).ENABLE_GUEST_CART).toBe(false);
+    expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'test' }).ENABLE_GUEST_CART).toBe(true);
+    expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'development' }).ENABLE_GUEST_CART).toBe(true);
+    expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'false', NODE_ENV: 'production' }).ENABLE_GUEST_CART).toBe(false);
+    expect(() => validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'production' })).toThrow('ENABLE_GUEST_CART');
+  });
+
+  it.each(['', 'TRUE', 'False', '1', '0', 'yes', ' true ', true, false, null])('rejects invalid ENABLE_GUEST_CART value %p', (value) => {
+    expect(() => validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: value })).toThrow('ENABLE_GUEST_CART');
   });
 });

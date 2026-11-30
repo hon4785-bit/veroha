@@ -1,7 +1,8 @@
 # VEROHA backend
 
-NestJS modular-monolith foundation. Node.js 22 and PostgreSQL are required for
-application use. No business models or migrations are included.
+NestJS modular-monolith foundation. Node.js 22 and PostgreSQL are required.
+Prisma models and migrations exist for the catalog and guest cart; there is no
+authenticated cart, checkout or payment implementation.
 
 ```sh
 npm ci
@@ -48,3 +49,90 @@ The Dockerfile builds a non-root ECS-compatible image, with no automatic
 migration or database connection during build. Run container/image scanning and
 deployment verification in the deployment pipeline; these are not configured
 here.
+
+## Guest cart deployment restrictions
+
+The guest cart is **not production-ready**. Before public production exposure,
+design, deploy and verify distributed rate limiting and WAF controls for cart
+creation and credential attempts. No in-process limiter or cleanup process
+protects against distributed abuse or a creation burst. Establish storage
+capacity monitoring, alerts and an approved cleanup schedule as well.
+
+`ENABLE_GUEST_CART` is a server-side gate, disabled when unset or set to
+`false`. When disabled, all cart paths and preflights return a safe 503 with
+`Cache-Control: no-store` before cart services or cart CORS run. Use the exact
+value `true` only for isolated local development/testing. Other values fail
+startup; `NODE_ENV=production` with `ENABLE_GUEST_CART=true` also fails
+startup. Never publicly expose a non-production instance with the flag enabled.
+Production enablement requires verified distributed controls and monitoring
+and a separately reviewed change to this production restriction. The flag is
+not itself an abuse control.
+
+`CART_CORS_ORIGINS` defaults to empty, disabling cross-origin cart access.
+Set a comma-separated list of at most 20 exact canonical trusted origins, for
+example `https://store.example`; production permits HTTPS only. In development
+or test, `http://localhost:3000` (or HTTP loopback) is also permitted. Paths,
+wildcards, credentials and trailing slashes are invalid and prevent startup.
+Only cart GET/POST/PUT/DELETE routes and their preflights are covered; allowed
+request headers are `Authorization` and `Content-Type`, with no credentialed
+cookie CORS. Catalog GET behavior is unchanged. CORS is not authorization or
+rate limiting; requests from non-browsers can omit Origin. Cart bearer tokens
+must be protected like passwords, sent only over HTTPS, and never logged or
+sent to analytics. See `docs/architecture/api-contracts.md` for the full API.
+
+## Operator-run expired-cart cleanup
+
+Expired carts are inaccessible but remain in PostgreSQL until removed. This
+command is never run automatically. It deletes expired carts and their items
+via cascade; it does not delete products or non-expired carts. Use a
+least-privilege cleanup database role, an explicitly supplied
+`CART_CLEANUP_DATABASE_URL` (not `DATABASE_URL`), appropriate verified database
+TLS, and an approved secrets mechanism. Never print the URL. Confirm the target
+database, backup and recovery plan before running. **Production deletion
+requires explicit human approval for the operation.**
+
+After `npm run build`, first inspect a dry run:
+
+```sh
+npm run cart:cleanup -- --batch-size=100
+```
+
+Provide `CART_CLEANUP_DATABASE_URL` securely in the environment. The dry run
+reports at most the batch size, not the total backlog. With approval, execute
+one batch:
+
+```sh
+npm run cart:cleanup -- --batch-size=100 --execute --confirm-expired-cart-deletion
+```
+
+Default batch size is 100; allowed range is 1–1,000. Each invocation performs
+one bounded batch, returns only mode/count/batchSize, and exits nonzero on
+failure. Expiration uses the database statement time. Deletion skips rows
+locked by other operations and rechecks expiry; a zero count does not prove
+the backlog is empty while rows are locked. Review results and repeat only
+under the approved operational plan. Monitor backlog, locks, failures and
+capacity. Dry runs are estimates and can differ from execution due to
+concurrency. This command is destructive: no production execution is implied
+by its inclusion here.
+
+The cleanup SQL needs schema usage plus `SELECT` and `DELETE` on `carts`;
+`FOR UPDATE` also needs an `UPDATE` privilege on at least one cart column.
+The isolated PostgreSQL test used column-level `UPDATE (expires_at)`, with no
+direct product or cart-item privileges; cascading deletes are performed by
+the foreign key. This role can still delete carts or change expiry outside
+the command, so tightly restrict access to it, independently review grants and
+auditing, and do not give it to the application or automation without approval.
+
+## Disposable PostgreSQL integration test
+
+`test/cart.postgres.spec.ts` is skipped by default. It requires a freshly
+initialized, empty, migrated PostgreSQL cluster in a private
+`/tmp/veroha-cart-test.*` directory, with its data directory at `data`, a
+Unix socket in that directory, TCP disabled, and a disposable superuser named
+`veroha_disposable`. After building, opt in with
+`CART_DISPOSABLE_SOCKET_DIR` set to that directory and run
+`npm test -- --runTestsByPath test/cart.postgres.spec.ts`. The suite refuses a
+nonempty database or mismatched cluster and creates synthetic data and a test
+role. Never point it at an existing or production cluster; destroy only the
+temporary cluster after testing. It tests representative races, not all
+possible concurrency or production conditions.

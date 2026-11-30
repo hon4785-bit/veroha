@@ -2,6 +2,28 @@ export interface Environment {
   NODE_ENV: 'development' | 'test' | 'production';
   PORT: number;
   DATABASE_URL: string;
+  CART_CORS_ORIGINS: string[];
+  ENABLE_GUEST_CART: boolean;
+}
+
+function cartOrigins(value: unknown, nodeEnv: string): string[] {
+  if (value === undefined || value === '') return [];
+  if (typeof value !== 'string') throw new Error('Invalid CART_CORS_ORIGINS');
+  const entries = value.split(',').map((entry) => entry.trim());
+  if (entries.length > 20 || entries.some((entry) => !entry)) throw new Error('Invalid CART_CORS_ORIGINS');
+  for (const entry of entries) {
+    try {
+      const url = new URL(entry);
+      const localHttp = nodeEnv !== 'production' && url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      if ((url.protocol !== 'https:' && !localHttp) || url.origin !== entry || url.username || url.password || entry.includes('*')) {
+        throw new Error('invalid');
+      }
+    } catch {
+      throw new Error('Invalid CART_CORS_ORIGINS');
+    }
+  }
+  return [...new Set(entries)];
 }
 
 export function validateEnvironment(input: Record<string, unknown>): Environment {
@@ -30,7 +52,18 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
     throw new Error('DATABASE_URL must be a PostgreSQL connection URL with a database name');
   }
 
-  return { NODE_ENV: nodeEnv, PORT: parsedPort, DATABASE_URL: databaseUrl };
+  const cartFlag = input.ENABLE_GUEST_CART === undefined ? 'false' : input.ENABLE_GUEST_CART;
+  if (cartFlag !== 'true' && cartFlag !== 'false') throw new Error('Invalid ENABLE_GUEST_CART');
+  if (nodeEnv === 'production' && cartFlag === 'true') {
+    throw new Error('ENABLE_GUEST_CART cannot be enabled in production');
+  }
+  return {
+    NODE_ENV: nodeEnv,
+    PORT: parsedPort,
+    DATABASE_URL: databaseUrl,
+    CART_CORS_ORIGINS: cartOrigins(input.CART_CORS_ORIGINS, nodeEnv),
+    ENABLE_GUEST_CART: cartFlag === 'true',
+  };
 }
 
 function buildDatabaseUrl(input: Record<string, unknown>): string {
