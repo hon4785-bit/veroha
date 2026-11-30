@@ -12,6 +12,29 @@ describe('environment validation', () => {
     expect(validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'test', PORT: '8080' }).PORT).toBe(8080);
   });
 
+  it('builds a TLS PostgreSQL URL from non-secret ECS fields without credentials', () => {
+    const environment = validateEnvironment({
+      DATABASE_HOST: 'veroha-dev-postgres.example.ap-south-1.rds.amazonaws.com',
+      DATABASE_NAME: 'veroha_dev',
+    });
+    const url = new URL(environment.DATABASE_URL);
+
+    expect(url.protocol).toBe('postgresql:');
+    expect(url.hostname).toBe('veroha-dev-postgres.example.ap-south-1.rds.amazonaws.com');
+    expect(url.pathname).toBe('/veroha_dev');
+    expect(url.username).toBe('');
+    expect(url.password).toBe('');
+    expect(url.searchParams.get('sslmode')).toBe('require');
+  });
+
+  it('rejects incomplete database settings without disclosing secret values', () => {
+    expect(() =>
+      validateEnvironment({
+        DATABASE_HOST: 'veroha-dev-postgres.example',
+      }),
+    ).toThrow('DATABASE_URL or complete database connection settings are required');
+  });
+
   it.each(['0', '65536', '-1', '1.2', '3e3', '', ' 3000'])('rejects invalid port %s', (port) => {
     expect(() => validateEnvironment({ DATABASE_URL: database, PORT: port })).toThrow('PORT');
   });

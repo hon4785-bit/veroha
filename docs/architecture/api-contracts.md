@@ -1,6 +1,6 @@
 # VEROHA API Contract Boundaries
 
-**Status:** Day 1 contract boundary plan; endpoint and schema details are not yet implemented.
+**Status:** Boundary plan; the Phase A public catalog routes below are implemented.
 
 ## Transport boundary
 
@@ -31,7 +31,48 @@
 | Audit | Internal audit read/write APIs |
 | Notifications | Internal notification scheduling or dispatch |
 
-No endpoint paths or request/response schemas should be inferred as implemented.
+Other endpoint paths or request/response schemas should not be inferred as implemented.
+
+## Phase A public catalog
+
+- `GET /v1/products`: optional `search` (name substring, up to 120 characters),
+  `category` (exact match, up to 100 characters), `sort` (`newest`, `name-asc`,
+  `price-asc`, `price-desc`), `page` (1–1,000,000) and `pageSize` (1–100).
+  Search and category matching are case-insensitive. Defaults are `newest`,
+  page 1 and pageSize 20. Unknown or invalid parameters return 400.
+- Response: `{ items: Product[], page, pageSize, total }`.
+- `GET /v1/products/:slug`: active product or 404. Slugs are lower-case ASCII
+  alphanumerics separated by single hyphens, at most 120 characters; invalid
+  slugs return 400.
+- `Product`: `{ slug, name, sku, shortDescription, description, category,
+  pricePaise, mrpPaise, discountPaise, discountPercent, fragranceDetails,
+  topNotes, heartNotes, baseNotes, inventoryQuantity, inStock, updatedAt,
+  images }`. Each current product has one unique SKU; variants are not modeled.
+  Notes are arrays of strings and fragrance details may be null. Images are
+  ordered `{ url, alt }` objects.
+- Prices are PostgreSQL signed integers in paise: `0 <= pricePaise <= mrpPaise`
+  and `mrpPaise > 0`, with a maximum of 2,147,483,647 paise. The server derives
+  `discountPaise = mrpPaise - pricePaise` and `discountPercent` as the whole
+  percentage rounded down. These are display values, not a payable total.
+- `inventoryQuantity` is a non-negative integer publicly exposed as a snapshot;
+  `inStock` means it is greater than zero, not that inventory is reserved.
+  An active product can be out of stock. `updatedAt` is an ISO timestamp:
+  Prisma updates it on product writes; direct SQL and image-only changes do not
+  automatically update it.
+- Only active products are returned. The public GET routes allow cross-origin
+  requests without credentials; no global CORS policy is enabled. Responses
+  specify `Cache-Control: no-store` for price and inventory freshness.
+
+The migration `backend/prisma/migrations/20261130180000_catalog` creates empty
+catalog tables and constraints; it contains no product seed. The additive
+`20261201000000_catalog_details` migration requires an empty products table
+and stops before alteration if rows exist; an approved data migration with
+verified SKUs and prices is required otherwise. It does not invent or delete
+existing catalog data. Apply migrations
+only through the approved deployment process after database backup and review.
+Rollback requires a separately reviewed migration and may destroy catalog data;
+do not drop tables in a live environment without human approval. Media
+publication and catalog administration remain out of scope.
 
 ## Contract principles
 

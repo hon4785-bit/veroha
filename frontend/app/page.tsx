@@ -116,6 +116,7 @@ export default function Home() {
               <h2 id="fragrance-title">A new expression<br /><em>awaits.</em></h2>
               <p>Fragrance is a way to hold a memory, express an identity and begin a story. This is the world we are creating.</p>
               <p className="teaser-note">OUR FRAGRANCE STORY IS UNFOLDING</p>
+              <div><a className="text-link dark-link" href="/products">Browse products <Arrow /></a></div>
               <a className="text-link dark-link" href="#philosophy">Discover our philosophy <Arrow /></a>
             </div>
             <div className="fragrance-art" aria-hidden="true">

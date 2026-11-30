@@ -31,6 +31,8 @@ jobs:
         run: terraform -chdir=infrastructure init -backend=false -input=false -lockfile=readonly
       - name: Validate
         run: terraform -chdir=infrastructure validate
+      - name: Run offline Terraform plan tests
+        run: terraform -chdir=infrastructure test -test-directory=tests
 
   app:
     name: ${{ matrix.app }} checks
@@ -87,6 +89,14 @@ jobs:
         if: steps.project.outputs.present == 'true'
         working-directory: ${{ matrix.app }}
         run: npm run build
+      - name: Install Chromium for browser tests
+        if: steps.project.outputs.present == 'true' && matrix.app == 'frontend'
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Test catalog in browser
+        if: steps.project.outputs.present == 'true' && matrix.app == 'frontend'
+        working-directory: frontend
+        run: npm run test:e2e
       - name: Dependency audit
         if: steps.project.outputs.present == 'true'
         working-directory: ${{ matrix.app }}
