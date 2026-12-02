@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProductListQuery, ProductSort } from './catalog.dto';
+import { PRODUCT_SLUG, PRODUCT_UUID } from './product-identifier.pipe';
 
 export interface Product {
   slug: string;
@@ -123,6 +124,20 @@ export class CatalogService {
   async findBySlug(slug: string): Promise<Product | null> {
     const product = await this.prisma.product.findFirst({
       where: { slug, active: true },
+      select: PRODUCT_SELECTION,
+    });
+    return product ? serializeProduct(product) : null;
+  }
+
+  async findByIdentifier(identifier: string): Promise<Product | null> {
+    // UUID-shaped slugs were already valid; an active slug takes precedence.
+    if (PRODUCT_SLUG.test(identifier)) {
+      const bySlug = await this.findBySlug(identifier);
+      if (bySlug) return bySlug;
+    }
+    if (!PRODUCT_UUID.test(identifier)) return null;
+    const product = await this.prisma.product.findFirst({
+      where: { id: identifier, active: true },
       select: PRODUCT_SELECTION,
     });
     return product ? serializeProduct(product) : null;

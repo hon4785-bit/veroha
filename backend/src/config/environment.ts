@@ -42,14 +42,22 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
   }
 
   const databaseUrl = buildDatabaseUrl(input);
+  let database: URL;
   try {
-    const url = new URL(databaseUrl);
-    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname || url.pathname === '/') {
+    database = new URL(databaseUrl);
+    if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
+        !database.hostname || !database.pathname || database.pathname === '/') {
       throw new Error('invalid');
     }
   } catch {
     // Never include the URL in diagnostics.
     throw new Error('DATABASE_URL must be a PostgreSQL connection URL with a database name');
+  }
+  if (nodeEnv === 'production') {
+    const sslModes = database.searchParams.getAll('sslmode');
+    if (sslModes.length !== 1 || sslModes[0] !== 'verify-full') {
+      throw new Error('Production DATABASE_URL must use sslmode=verify-full');
+    }
   }
 
   const cartFlag = input.ENABLE_GUEST_CART === undefined ? 'false' : input.ENABLE_GUEST_CART;
@@ -82,11 +90,10 @@ function buildDatabaseUrl(input: Record<string, unknown>): string {
     throw new Error('DATABASE_URL or complete database connection settings are required');
   }
 
-  // The current health API does not connect to PostgreSQL. Build a TLS URL
-  // without credentials so the ECS task never needs the RDS master secret.
-  // Catalog queries require a least-privilege application DB role and verified TLS.
+  // The current health API does not connect to PostgreSQL. Build a verified
+  // TLS URL without credentials; catalog access still needs a least-privilege role.
   const url = new URL(`postgresql://${host}:5432/`);
   url.pathname = `/${encodeURIComponent(name)}`;
-  url.searchParams.set('sslmode', 'require');
+  url.searchParams.set('sslmode', 'verify-full');
   return url.toString();
 }

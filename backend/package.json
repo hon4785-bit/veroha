@@ -14,7 +14,8 @@
     "test": "jest --runInBand --no-watchman",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
-    "cart:cleanup": "node dist/cart/cleanup-cli.js"
+    "cart:cleanup": "node dist/cart/cleanup-cli.js",
+    "catalog:seed": "node dist/catalog/seed-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",

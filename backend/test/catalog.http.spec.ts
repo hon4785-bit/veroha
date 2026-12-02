@@ -171,6 +171,29 @@ describe('Catalog HTTP contract', () => {
     await request(app.getHttpServer()).get('/v1/products/valid%0A').expect(400);
   });
 
+  it('serves the same public detail by UUID and hides missing or inactive IDs', async () => {
+    const id = '123e4567-e89b-12d3-a456-426614174000';
+    const slug = await request(app.getHttpServer()).get('/v1/products/amber-veil').expect(200);
+    prismaMock.product.findFirst.mockReset().mockResolvedValueOnce(null).mockResolvedValueOnce(productRow);
+    const byId = await request(app.getHttpServer()).get(`/v1/products/${id}`).expect(200);
+    expect(byId.body).toEqual(slug.body);
+    expect(prismaMock.product.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id, active: true },
+    }));
+    prismaMock.product.findFirst.mockReset().mockResolvedValue(null);
+    await request(app.getHttpServer()).get(`/v1/products/${id}`).expect(404);
+    expect(prismaMock.product.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id, active: true },
+    }));
+    prismaMock.product.findFirst.mockReset().mockResolvedValue(productRow);
+    await request(app.getHttpServer()).get(`/v1/products/${id.toUpperCase()}`).expect(200);
+    expect(prismaMock.product.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: id.toUpperCase(), active: true },
+    }));
+    await request(app.getHttpServer()).get('/v1/products/invalid_uuid!').expect(400);
+    await request(app.getHttpServer()).get(`/v1/products/${'a'.repeat(121)}`).expect(400);
+  });
+
   it('does not expose other paths or methods through the public catalog CORS policy', async () => {
     for (const response of [
       await request(app.getHttpServer()).get('/health').set('Origin', 'https://store.example'),

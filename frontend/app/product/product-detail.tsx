@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CatalogError, fetchProduct } from "@/lib/catalog";
+import { CatalogError, detailSlug, fetchProduct } from "@/lib/catalog";
 import type { Product } from "@/lib/catalog";
 import { ProductPricing } from "../product-pricing";
 import { cartErrorMessage, useCart } from "../cart-context";
@@ -17,7 +17,7 @@ export function ProductDetail() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const slug = new URLSearchParams(window.location.search).get("slug");
+    const slug = detailSlug(window.location.pathname, window.location.search);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     let active = true;

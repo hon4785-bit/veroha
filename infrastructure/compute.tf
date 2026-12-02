@@ -1,3 +1,18 @@
+locals {
+  backend_health_paths = ["/health"]
+  backend_environment = [
+    { name = "NODE_ENV", value = "production" },
+    { name = "PORT", value = "3000" },
+    { name = "DATABASE_HOST", value = aws_db_instance.postgres.address },
+    { name = "DATABASE_NAME", value = var.database_name },
+    { name = "ENABLE_GUEST_CART", value = "false" },
+    { name = "CART_CORS_ORIGINS", value = "https://main.d3i8hh32hc6gck.amplifyapp.com" },
+  ]
+  backend_secrets = var.catalog_database_secret_arn == null ? [] : [
+    { name = "DATABASE_URL", valueFrom = var.catalog_database_secret_arn }
+  ]
+}
+
 resource "aws_ecr_repository" "backend" {
   name                 = "${local.name_prefix}-backend"
   image_tag_mutability = "IMMUTABLE"
@@ -136,6 +151,22 @@ resource "aws_iam_role_policy" "execution" {
   policy = data.aws_iam_policy_document.execution.json
 }
 
+# The application secret is provisioned and populated separately. The task
+# execution role, not the application task role, retrieves it at startup.
+resource "aws_iam_role_policy" "catalog_secret" {
+  count = var.catalog_database_secret_arn == null ? 0 : 1
+  name  = "${local.name_prefix}-catalog-secret"
+  role  = aws_iam_role.execution.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [var.catalog_database_secret_arn]
+    }]
+  })
+}
+
 resource "aws_ecs_cluster" "backend" {
   name = "${local.name_prefix}-backend"
 
@@ -165,12 +196,8 @@ resource "aws_ecs_task_definition" "backend" {
           protocol      = "tcp"
         }
       ]
-      environment = [
-        { name = "NODE_ENV", value = "production" },
-        { name = "PORT", value = "3000" },
-        { name = "DATABASE_HOST", value = aws_db_instance.postgres.address },
-        { name = "DATABASE_NAME", value = var.database_name },
-      ]
+      environment = local.backend_environment
+      secrets     = local.backend_secrets
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -193,16 +220,10 @@ resource "aws_ecs_task_definition" "backend" {
   lifecycle {
     precondition {
       condition = var.backend_image == null ? true : (
-        trimspace(var.backend_image) != "" &&
-        (
-          startswith(trimspace(var.backend_image), "${local.backend_repository_url}:") ||
-          (
-            startswith(trimspace(var.backend_image), "${local.backend_repository_url}@sha256:") &&
-            can(regex("@sha256:[0-9a-f]{64}$", trimspace(var.backend_image)))
-          )
-        )
+        startswith(var.backend_image, "${local.backend_repository_url}@sha256:") &&
+        can(regex("@sha256:[0-9a-f]{64}$", var.backend_image))
       )
-      error_message = "backend_image must be a tag or sha256 digest from this environment's private ECR repository."
+      error_message = "backend_image must be a sha256 digest from this environment's private ECR repository."
     }
   }
 
@@ -247,15 +268,36 @@ resource "aws_lb_target_group" "backend" {
   }
 }
 
-resource "aws_lb_listener" "http_forward" {
+resource "aws_lb_listener" "http_unavailable" {
   count             = var.certificate_arn == null ? 1 : 0
   load_balancer_arn = aws_lb.backend.arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Service unavailable"
+      status_code  = "503"
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "http_health" {
+  count        = var.certificate_arn == null ? 1 : 0
+  listener_arn = aws_lb_listener.http_unavailable[0].arn
+  priority     = 10
+
+  action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend.arn
+  }
+
+  condition {
+    path_pattern {
+      values = local.backend_health_paths
+    }
   }
 }
 
@@ -309,6 +351,13 @@ resource "aws_ecs_service" "backend" {
 
   health_check_grace_period_seconds = 60
 
+  lifecycle {
+    precondition {
+      condition     = var.desired_count == 0
+      error_message = "Catalog tasks are blocked: the backend emits wildcard catalog CORS and verified DB TLS/credentials require operational verification. Resolve and review these prerequisites before removing this gate."
+    }
+  }
+
   network_configuration {
     subnets          = [for subnet in aws_subnet.application : subnet.id]
     security_groups  = [aws_security_group.application.id]
@@ -323,7 +372,9 @@ resource "aws_ecs_service" "backend" {
 
   depends_on = [
     aws_iam_role_policy.execution,
-    aws_lb_listener.http_forward,
+    aws_iam_role_policy.catalog_secret,
+    aws_lb_listener.http_unavailable,
+    aws_lb_listener_rule.http_health,
     aws_lb_listener.http_redirect,
     aws_lb_listener.https,
   ]

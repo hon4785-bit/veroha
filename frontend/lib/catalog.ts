@@ -65,7 +65,25 @@ export function catalogHref(query: CatalogQuery, page: number): string {
 }
 
 export function productHref(slug: string): string {
-  return `/product?${new URLSearchParams({ slug })}`;
+  return `/products/${encodeURIComponent(slug)}`;
+}
+
+// Path URLs take precedence; the query-based shell remains available for old links.
+export function detailSlug(pathname: string, search: string): string | null {
+  const match = /^\/products\/([^/]+)\/?$/.exec(pathname);
+  if (match) {
+    try {
+      const slug = decodeURIComponent(match[1]);
+      return validSlug(slug) ? slug : null;
+    } catch {
+      return null;
+    }
+  }
+  if (pathname === "/product" || pathname === "/product/") {
+    const slug = new URLSearchParams(search).get("slug");
+    return validSlug(slug) ? slug : null;
+  }
+  return null;
 }
 
 export function apiBase(value: string | undefined): string | null {

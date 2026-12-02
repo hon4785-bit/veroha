@@ -23,7 +23,9 @@ createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1:43127");
     const pathname = decodeURIComponent(url.pathname);
     const cleanRoutes = { "/": "/index.html", "/products": "/products.html", "/product": "/product.html", "/cart": "/cart.html" };
-    const filename = resolve(root, `.${cleanRoutes[pathname] ?? pathname}`);
+    // Emulate the documented narrow Amplify 200 rewrite, not a 404 fallback.
+    const productShell = /^\/products\/[a-z0-9]+(-[a-z0-9]+)*\/?$/.test(url.pathname);
+    const filename = resolve(root, `.${productShell ? "/product.html" : cleanRoutes[pathname] ?? pathname}`);
     if (!filename.startsWith(root + sep)) {
       res.writeHead(404).end();
       return;

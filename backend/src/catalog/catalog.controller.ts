@@ -1,7 +1,7 @@
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { CatalogService } from './catalog.service';
 import { ProductListQuery } from './catalog.dto';
-import { ProductSlugPipe } from './product-slug.pipe';
+import { ProductIdentifierPipe } from './product-identifier.pipe';
 
 @Controller('v1/products')
 export class CatalogController {
@@ -12,9 +12,9 @@ export class CatalogController {
     return this.catalog.list(query);
   }
 
-  @Get(':slug')
-  async detail(@Param('slug', ProductSlugPipe) slug: string) {
-    const product = await this.catalog.findBySlug(slug);
+  @Get(':identifier')
+  async detail(@Param('identifier', ProductIdentifierPipe) identifier: string) {
+    const product = await this.catalog.findByIdentifier(identifier);
     if (!product) throw new NotFoundException('Product not found');
     return product;
   }

@@ -1,23 +1,26 @@
 # VEROHA Day 1 deployment status
 
-**Verified:** 2026-12-01
-**Scope:** Public marketing landing page, Amplify DEV branch and development Terraform state.
+**Verified:** 2026-12-02
+**Scope:** Public marketing landing page, local catalog-to-cart verification,
+and the applied DEV backend foundation. No live ecommerce API is deployed.
 
 ## Status
 
 | Component | Status | Verified details |
 |---|---|---|
-| GitHub repository | PROVISIONED | [hon4785-bit/veroha](https://github.com/hon4785-bit/veroha), branch `main` |
-| GitHub Actions CI | PROVISIONED | Active; deployment candidate `765db91` passed |
+| GitHub repository | PROVISIONED | [hon4785-bit/veroha](https://github.com/hon4785-bit/veroha), branch `main`; catalog/backend changes are pending push |
+| GitHub Actions CI | PENDING PUSH | Prior CI passed; current changes passed local CI-equivalent checks |
 | Amplify landing page | DEPLOYED | <https://main.d3i8hh32hc6gck.amplifyapp.com/>; HTTPS homepage and logo returned HTTP 200 |
 | Amplify DEV branch | PROVISIONED AND VERIFIED | <https://dev.d3i8hh32hc6gck.amplifyapp.com/>; Terraform-managed branch, manual deployment job `1` succeeded |
 | Amplify source automation | BLOCKED | Manual ZIP deployment; GitHub auto-build is disabled |
 | Amplify custom domain / Route 53 | NOT REQUIRED | No custom domain or hosted zone configured |
 | Terraform dev state | PROVISIONED | S3 bucket `veroha-tfstate-807128273165-ap-south-1`, key `veroha/dev/terraform.tfstate` |
-| Terraform application resources | BLOCKED | DEV foundation plan has 42 additions and no changes or deletions; apply is pending cost approval |
-| Backend API / Docker / ECR / ECS / ALB | BLOCKED | Backend image built and tested locally; no image was pushed and no VEROHA ECS/RDS resources have been applied |
-| Product catalog | BLOCKED | Static UI shells deployed without an API; catalog and migrations tested locally but not deployed as a working service |
-| Guest cart | BLOCKED | Default-disabled UI shell deployed; backend not deployed; local browser-to-PostgreSQL journey passed with synthetic data |
+| Terraform DEV backend foundation | PROVISIONED AND VERIFIED | Isolated VPC, NAT, ECR, ECS cluster/service, ALB, alarms and dedicated RDS are Terraform-managed; latest no-op plan: 0 changes |
+| Dedicated VEROHA RDS | PROVISIONED AND VERIFIED | `veroha-dev-postgres`, PostgreSQL 18.3, private, encrypted, deletion-protected; no application role, migrations or catalog data |
+| ECS backend service | TERRAFORM ONLY / STOPPED | Service is `ACTIVE`, desired/running/pending tasks all `0`; ECR has no images |
+| ALB backend endpoint | BLOCKED | No ACM certificate or DNS; `backend_endpoint` is null. HTTP returns 503 for `/health` and catalog paths because there are no tasks |
+| Product catalog | IMPLEMENTED LOCALLY / NOT DEPLOYED | Product API and migrations tested against disposable PostgreSQL; synthetic data only |
+| Guest cart | IMPLEMENTED LOCALLY / NOT DEPLOYED | Desktop and mobile real-browser flows passed against the local API and disposable PostgreSQL; AWS cart remains disabled |
 | Cognito / Razorpay / checkout | BLOCKED | Not implemented or provisioned |
 | Existing `app-prod-pg` RDS | PROVISIONED (pre-existing) | Not modified or connected; ownership is unconfirmed |
 | Existing `app-dev-ec2` | PROVISIONED (pre-existing) | Not modified |
@@ -55,7 +58,7 @@
 - Bucket policy denies non-TLS requests.
 - State uses the native S3 lock file (`use_lockfile = true`).
 - The dev backend configuration is local and ignored by Git.
-- State was initialized and the zero-resource plan applied to establish the remote state object. This reported zero added, changed, or destroyed AWS resources.
+- The remote state manages the isolated DEV foundation. Terraform applied the initial resources and a follow-up three-resource plan; the latest refresh plan reported zero changes and zero destroys.
 - The Amplify DEV branch is managed separately at key
   `veroha/amplify-dev/terraform.tfstate`. Its plan created one branch, and a
   subsequent refresh plan reported no changes. The existing Amplify app and
@@ -67,7 +70,11 @@
 - No root access keys were created. AWS credentials and GitHub tokens were not committed.
 - Existing RDS `app-prod-pg` remains private, encrypted, and deletion-protected. It has one-day backup retention, is not Multi-AZ, has no managed master secret reported, and was not accessed or changed.
 - No database connection, product/catalog, customer authentication, cart, checkout, payment, order, or admin workflow is live.
-- The current DEV infrastructure code intentionally starts ECS at desired count zero. An immutable image, reviewed plan, authorized short-lived AWS identity, and human-approved apply are required before any task can run. HTTP is used unless a validated ACM certificate ARN is supplied; WAF is not included in this DEV milestone.
+- The current DEV infrastructure code intentionally keeps ECS at desired count zero. The public ALB has an HTTP listener that forwards only `/health` to the empty target group and returns 503 for other paths. No HTTPS listener, API endpoint output, API task, or deployed image exists. A validated ACM certificate and hostname are prerequisites to enabling HTTPS; WAF is not included in this DEV milestone.
+- The new `veroha-dev-postgres` is available, PostgreSQL 18.3, private, encrypted and deletion-protected. It has not been migrated or seeded. The pre-existing `app-prod-pg` remains in its separate VPC, available and private; it was not modified or connected to.
+- The ECR repository uses immutable tags and scan-on-push, but contains no images. The backend image was built locally and its `/health` endpoint and real product/cart APIs were exercised against a disposable PostgreSQL database. No AWS credentials were written to Docker configuration, and no image was pushed.
+- Local desktop and iPhone-emulated browser tests exercised Home → Products → Product Details → Add to Cart → server-calculated subtotal → quantity update/removal. Data was synthetic and local only; it is not evidence of a deployed customer journey.
+- The latest Terraform plan was a no-op. No current AWS cost estimate was generated; the NAT gateway, ALB and RDS incur ongoing charges.
 - Guest-cart endpoints default to disabled and cannot be enabled in the
   production runtime. Distributed abuse controls, retention operations and a
   safer browser credential design must be reviewed before public use.
@@ -75,18 +82,30 @@
 
 ## Verification commands
 
-- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` in `frontend/`: passed under Node 22.
-- `npm run test:e2e` in `frontend/`: eight desktop/mobile Playwright tests passed with mocked APIs and a test-only static server.
-- GitHub Actions CI for deployment candidate `765db91`: passed.
-- Terraform `fmt -check`, `validate`, and three offline tests passed. The AWS-backed DEV plan proposed 42 additions, no changes and no deletions; it has not been applied.
-- Backend catalog Docker build and local `/health` smoke test passed. Disposable PostgreSQL tests applied both migrations, exercised catalog queries and verified the non-empty-table migration guard.
-- `curl` homepage and logo on the Amplify URL: HTTP 200 over HTTPS.
-- DEV: deployment job succeeded; homepage, logo and product shells returned
-  HTTP 200, and desktop/mobile Chromium verified navigation, direct detail
-  query preservation and the unconfigured-catalog message.
-- Guest cart: desktop/mobile Playwright tests used mocked synthetic responses;
-  a separate local Chromium test exercised the real API and a disposable
-  PostgreSQL database through add, refresh, quantity change and removal.
-- Main job `2`: homepage and logo returned HTTP 200; an unknown route returned
-  HTTP 404. Desktop/mobile browser smoke tests verified the homepage and
-  explicit unavailable states for the unconfigured catalog and disabled cart.
+- Frontend under Node 22: `npm ci`, `npm run lint`, `npm run typecheck`,
+  `npm test`, `npm run build`, `npm run test:e2e`, and
+  `npm audit --audit-level=high` all passed. Unit tests: 17 passed;
+  desktop/mobile Playwright tests: 12 passed; audit: zero vulnerabilities.
+- Backend under Node 22: `npm ci`, `npm run lint`, `npm run typecheck`,
+  `npm test`, Prisma validation, `npm run build`, and
+  `npm audit --audit-level=high` passed. Unit tests: 96 passed, 7 skipped;
+  the skipped suites require opt-in disposable PostgreSQL. The audit reports
+  17 moderate development-dependency advisories but no high/critical findings.
+- Optional disposable PostgreSQL tests applied the migrations and exercised
+  catalog/cart persistence. A separate local API/Playwright journey passed on
+  desktop and iPhone-emulated mobile, including backend-calculated totals,
+  quantity updates and removal; only synthetic local data was used.
+- Backend Docker image build passed. Its pruned production dependencies had
+  zero reported vulnerabilities. No image was pushed to ECR.
+- Terraform foundation: `fmt -check`, `validate`, and seven offline plan tests
+  passed. Amplify DEV Terraform validation and two mocked tests passed.
+  The latest AWS-backed plan was a no-op; the final apply added three
+  resources, with zero changes or destroys.
+- AWS read-only checks verified the ECS service is active with zero tasks,
+  ECR is empty, the target group is associated with the ALB, RDS is available,
+  and both tested ALB paths return HTTP 503. `app-prod-pg` remains separate,
+  private and unmodified.
+- The Amplify `main` homepage and logo previously returned HTTP 200 over
+  HTTPS. No Amplify deploy, API connection, DNS change or custom-domain
+  change was made during this cycle.
+- GitHub Actions has not yet run for the pending push of this change set.

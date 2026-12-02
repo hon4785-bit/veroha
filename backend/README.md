@@ -18,13 +18,14 @@ npm start
 ```
 
 `DATABASE_URL` is mandatory at startup. Supply it via the ECS secrets mechanism
-in deployed environments, not in the image. Configure TLS and certificates for
-the database connection appropriately for the deployment. `PORT` defaults to
-3000 and the server listens on all interfaces.
+in deployed environments, not in the image. Production requires exactly one
+`sslmode=verify-full` parameter so the database certificate and hostname are
+verified; use the approved RDS CA trust chain. `PORT` defaults to 3000 and the
+server listens on all interfaces.
 
 The DEV ECS task instead receives non-secret `DATABASE_HOST` and
 `DATABASE_NAME` values and builds a credential-free PostgreSQL URL with TLS
-(`sslmode=require`). This is sufficient for the current process-only health
+(`sslmode=verify-full`). This is sufficient for the current process-only health
 API, which does not connect to PostgreSQL. The RDS master password remains in
 its AWS-managed Secrets Manager secret and is not exposed to either ECS role.
 The catalog module queries PostgreSQL and cannot use this credential-free
@@ -49,6 +50,55 @@ The Dockerfile builds a non-root ECS-compatible image, with no automatic
 migration or database connection during build. Run container/image scanning and
 deployment verification in the deployment pipeline; these are not configured
 here.
+
+## Catalog identifiers
+
+`GET /v1/products/:identifier` accepts an existing lowercase slug or a
+canonical hyphenated UUID (case-insensitive). The response is the existing
+detail contract; it does not add the database ID. Only active products are
+returned. Since UUID-shaped lowercase slugs were already valid, an active
+matching slug wins over an ID; if no active slug matches, a UUID is tried as
+an ID. Avoid UUID-shaped slugs to prevent collisions. Other valid slugs,
+including UUID-like strings, retain their existing behavior.
+
+## Synthetic catalog seed
+
+This is an operator-invoked development/testing tool, never a deployment step.
+Build first, set `NODE_ENV` explicitly to `development` or `test` and supply
+`SEED_DATABASE_URL` separately in the environment, then run:
+
+```sh
+npm run build
+npm run catalog:seed
+```
+
+The command refuses production, unset/other environments, missing URLs and
+non-loopback PostgreSQL hosts. It does not read `DATABASE_URL` for its target.
+Confirm the target is a disposable local database with migrations applied;
+loopback alone cannot prove safety (for example, an SSH tunnel could point
+elsewhere). Do not use tunnels to production, production credentials or shared
+databases. URLs may contain credentials; supply them securely and do not log
+them. No migration or seed runs automatically.
+
+Two explicitly synthetic products and reserved `.invalid` image URLs are
+created inactive. The operation is repeatable by slug and does not overwrite
+existing records, including their active state; unique SKU conflicts fail.
+The two upserts are not atomic, so a failure may leave a partial seed; resolve
+the conflict in the disposable database before rerunning.
+Do not activate fixtures in any publicly accessible environment. A rerun
+will **not** deactivate fixtures manually activated for a private test.
+
+## Disposable catalog PostgreSQL integration test
+
+`test/catalog.postgres.spec.ts` is skipped by default. It requires a freshly
+initialized, empty, migrated private PostgreSQL cluster in a
+`/tmp/veroha-catalog-test.*` directory, with its data directory at `data`,
+a Unix socket in that directory, TCP disabled, and a disposable superuser
+named `veroha_disposable`. Set `CATALOG_DISPOSABLE_SOCKET_DIR` to that directory
+and run `npm test -- --runTestsByPath test/catalog.postgres.spec.ts`. The
+suite refuses nonempty or mismatched clusters; it creates and activates
+synthetic records for its HTTP checks. Never use an existing or production
+cluster. Destroy only the temporary cluster after testing.
 
 ## Guest cart deployment restrictions
 

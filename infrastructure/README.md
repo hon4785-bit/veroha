@@ -1,18 +1,20 @@
 # DEV backend foundation
 
-This root defines a **DEV-only, unapplied** backend foundation in
-`ap-south-1`: an isolated VPC, public ALB subnets, private ECS/RDS subnets,
-one NAT gateway, ECR, ECS Fargate, an internet-facing ALB, CloudWatch logs and
-alarms, and a private PostgreSQL RDS instance. It never adopts or changes the
-default VPC or any existing EC2/RDS resource. Common tags and the explicit
-12-digit provider account allowlist are retained. The root refuses `uat` and
-`prod`; those environments need their own reviewed configuration and state.
+This root defines a **DEV-only** backend foundation in `ap-south-1`: an
+isolated VPC, public ALB subnets, private ECS/RDS subnets, one NAT gateway,
+ECR, ECS Fargate, an internet-facing ALB, CloudWatch logs and alarms, and a
+private PostgreSQL RDS instance. The foundation was applied and verified on
+2026-12-02. It never adopts or changes the default VPC or any existing EC2/RDS
+resource. Common tags and the explicit 12-digit provider account allowlist are
+retained. The root refuses `uat` and `prod`; those environments need their own
+reviewed configuration and state.
 
-No Terraform apply or AWS mutation is part of this milestone. A successful
-plan is not deployment evidence. The ECS service defaults to zero tasks and
-uses an unpushed `bootstrap` image reference until a reviewed image and task
-count are supplied. Do not raise `desired_count` until an immutable image is
-built, scanned, and pushed to the new ECR repository.
+The ECS service exists with zero desired/running tasks and an unpushed
+`bootstrap` image reference. No API task, application database role/secret,
+database migration, or HTTPS endpoint is deployed. Without an ACM certificate,
+the HTTP listener forwards only `/health` to the empty target group; all other
+paths receive 503. The backend endpoint output remains null. A successful plan
+is not deployment evidence; verify actual AWS state after each apply.
 
 ## Stack boundaries and pre-apply prerequisites
 
@@ -32,14 +34,14 @@ built, scanned, and pushed to the new ECR repository.
   credential-free. Before any data-bearing modules are added, provision a
   separate least-privilege database role/secret and an approved TLS trust
   configuration.
-- RDS version is selected from the current AWS default for PostgreSQL in
-  `ap-south-1`; a create plan may not reveal the selected version, so verify
-  and record it through an approved read-only check before apply. Instance
-  size is a low-cost DEV starting point, not capacity evidence.
+- The provisioned RDS engine is PostgreSQL 18.3 in `ap-south-1`, verified
+  read-only after apply. Instance size is a low-cost DEV starting point, not
+  capacity evidence.
 - HTTPS listeners and HTTP-to-HTTPS redirect are enabled only when the
   `certificate_arn` variable references a validated ACM certificate in
   `ap-south-1`, and `api_hostname` is the covered DNS name. With no
-  certificate, the ALB has HTTP only; keep ECS at its default zero tasks and
+  certificate, the HTTP listener forwards only `/health` to the target group
+  (currently no tasks); all other paths return 503. Keep ECS at zero tasks and
   do not expose customer or sensitive traffic until TLS and DNS are configured.
 - WAF is omitted from this DEV-only milestone: no domain, rule policy, or
   abuse/rate-limit requirements are settled, and an ACL plus managed rules add
@@ -50,9 +52,9 @@ built, scanned, and pushed to the new ECR repository.
 - PostgreSQL and upgrade export log groups have explicit 30-day retention.
 - The ALB health check is the existing process-liveness `GET /health`; it
   does not test the database.
-- This DEV root does not configure account-level CloudTrail or ALB access-log
-  storage. Verify a protected CloudTrail trail before apply; configure durable
-  ALB logs and tested alarm notifications before customer or sensitive traffic.
+-   This DEV root does not configure account-level CloudTrail or ALB access-log
+  storage. Verify a protected CloudTrail trail and configure durable ALB logs
+  and tested alarm notifications before customer or sensitive traffic.
 - UAT and production tfvars files are reserved examples only; this Terraform
   root rejects those environments and must not be used to provision them.
 
@@ -80,8 +82,7 @@ The dev state backend is bootstrapped outside this Terraform root in
 `veroha/dev/terraform.tfstate`. Versioning, AES-256 server-side encryption,
 all S3 public-access blocks, and a TLS-only bucket policy were verified.
 Terraform 1.10.5 native S3 lock files are enabled. The bucket is not managed by
-this root. The existing remote state was previously initialized with no
-managed resources; this new foundation has not been applied. The separate
+this root. The remote state manages the applied DEV backend foundation. The separate
 [`amplify-dev`](./amplify-dev/README.md) root manages the DEV frontend branch
 with a different state key.
 
@@ -130,35 +131,35 @@ DNS changes, destructive operations, and production secrets require human
 approval. GitHub environment protection and an independently restricted OIDC
 role must be configured and tested before any future deployment workflow.
 
-## Before applying this foundation
+## Before further infrastructure changes
 
-Review the complete plan, verify account/state/environment, select a validated
-ACM certificate and approved domain/TLS plan for any public traffic beyond
-the health endpoint, and confirm the ECR image bootstrap sequence. Review the
-RDS engine version and cost, backup/restore expectations, single-NAT
-limitation, IAM policies and AWS-managed secret handling. RDS deletion
-protection is enabled; any future disable/delete action needs human approval
-and a retained final snapshot. Before any DB replacement, choose a unique
-`db_final_snapshot_identifier` if a prior snapshot already uses the configured
-default; do not delete or overwrite snapshots as part of routine planning.
-The frontend uses Amplify's managed CDN; no separate distribution.
+Review the complete plan and verify account/state/environment. Select a
+validated ACM certificate and approved domain/TLS plan before any public API
+traffic beyond the non-sensitive health endpoint. Review the ECR image
+bootstrap sequence, RDS engine version and costs, backup/restore expectations,
+single-NAT limitation, IAM policies and AWS-managed secret handling. RDS
+deletion protection is enabled; any future disable/delete action needs human
+approval and a retained final snapshot. Before any DB replacement, choose a
+unique `db_final_snapshot_identifier` if a prior snapshot already uses the
+configured default; do not delete or overwrite snapshots as part of routine
+planning. The frontend uses Amplify's managed CDN; no separate distribution.
 
-The initial apply is expected to create ECR and an ECS service with zero
-running tasks, since no backend image is present yet. Build and scan the
-backend image in an approved pipeline, push an immutable `dev-<commit>` tag,
-then set `backend_image` to that exact URI and `desired_count = 1` for the
-subsequent reviewed plan. Image build/scanning/push automation and smoke
-verification are not implemented here. The backend supports the ECS
-non-secret RDS endpoint fields and uses `sslmode=require`; production
-certificate verification and a non-master application DB role remain
-required.
+The foundation includes an ECR repository and an ECS service with zero
+running tasks; the ECR repository currently has no images. Build, scan and
+push an immutable image through an approved credential-safe pipeline before
+updating `backend_image`. The service is intentionally gated at
+`desired_count = 0` until the security prerequisites in `compute.tf` are
+reviewed and resolved. The task definition has only non-secret RDS endpoint
+settings; no application database role or secret is provisioned. The RDS
+master credential is not granted to either ECS role. Production database URLs
+must use `sslmode=verify-full`.
 
-The single NAT gateway, ALB, continuously running Fargate task (once enabled),
-RDS instance, storage/backups and CloudWatch ingestion incur recurring costs.
-NAT gateway and ALB have hourly charges independent of traffic; cross-AZ
-traffic to the single NAT can add charges. No WAF is included. Obtain a
-current `ap-south-1` estimate in AWS Pricing Calculator before apply rather
-than treating DEV size as a budget.
+The single NAT gateway, ALB, RDS instance, storage/backups and CloudWatch
+ingestion incur recurring costs even with ECS at zero tasks. NAT gateway and
+ALB have hourly charges independent of traffic; cross-AZ traffic to the single
+NAT can add charges. No WAF is included. A current cost estimate was not
+generated for this verification; obtain one in AWS Pricing Calculator before
+capacity changes or ongoing-spend decisions.
 
 The ECS service has no autoscaling or alert notification integration in this
 DEV slice. One task, single-AZ RDS, no ALB access logs, and no WAF are not a

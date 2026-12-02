@@ -28,18 +28,41 @@ at build time. Configuration alone does not prove that the API is healthy.
 The browser calls `GET /v1/products` and `GET /v1/products/:slug` on that base.
 Category is a free-text filter because the agreed contract has no category-list
 endpoint. Pagination, sort and filters are reflected in the `/products` query
-string. Product URLs are `/product?slug=...`, with the slug encoded. Relative
+string. Product links use `/products/<slug>`; existing `/product?slug=...`
+links remain supported. The pathname takes precedence over any `slug` query
+parameter on a path URL. Relative
 image URLs are resolved against the configured API base; use publicly
 reachable HTTPS images on an HTTPS site.
 
-On the manually deployed Amplify DEV branch, direct visits and refreshes of
-`/products` and `/product?slug=...` served the expected shells, while an
-unknown route returned 404 after redirect. No API is configured there yet.
-Verify the same behavior on each deployment target; do not assume production
-routing matches DEV or use an unverified catch-all rewrite.
+### Hosting requirements for product paths
+
+Static export cannot pre-render unknown slugs. Configure an Amplify Hosting
+**200 rewrite**, before any broader matching rule, with:
+
+| Source (Amplify regex syntax) | Target | Status |
+| --- | --- | --- |
+| `</^\/products\/[a-z0-9]+(-[a-z0-9]+)*\/?$/>` | `/product.html` | `200` (rewrite) |
+
+This is a proposed hosting change, **not applied or verified on Amplify**.
+It matches one lowercase slug segment, with an optional trailing slash; it
+does not match `/products`, nested paths, or unrelated routes. Do not add a
+broad 404-to-product or SPA catch-all. Keep existing clean-URL handling for
+`/products`, `/product`, and `/cart`, and preserve the incoming query string
+without redirecting the browser. Confirm Amplify accepts the rule and, on
+each deployment target, test direct visits and refreshes of both detail URL
+forms with query parameters, the listing, and unrelated 404s. The local test
+server only simulates the proposed rule. An unknown but syntactically valid
+slug gets HTTP 200 from the shared shell and then a client-side not-found
+message after the API returns 404; it is not an HTTP 404 page.
+
+On the previously manually deployed Amplify DEV branch, direct visits and
+refreshes of `/products` and `/product?slug=...` served the expected shells,
+while an unknown route returned 404 after redirect. This did not test the new
+rewrite. No API was configured there.
 
 Deploy the contents of `out/` to a static host that serves `/products` and
-`/product` as their exported HTML files and preserves query strings, including
+`/product` as their exported HTML files, rewrites product paths to
+`/product.html`, and preserves query strings, including
 on direct visits and refreshes. Configure appropriate clean-URL handling for
 the host; `next start` is not a static-export server. The API and images must
 be reachable by the visitor, not just by the build server. The backend permits
@@ -49,7 +72,9 @@ hosting via an existing approved proxy is another option.
 
 ## Experimental guest cart
 
-The guest cart is disabled by default. For local testing only, set
+The guest cart is disabled by default and **must remain disabled in production**
+while the backend security gate is unresolved. Do not set
+`NEXT_PUBLIC_ENABLE_GUEST_CART=true` in production. For local testing only, set
 `NEXT_PUBLIC_ENABLE_GUEST_CART=true` and a reachable
 `NEXT_PUBLIC_API_BASE_URL` at build time, then rebuild. A separate cart CORS
 allowlist is required when frontend and API origins differ. The cart is not

@@ -5,7 +5,7 @@ import { ListingResults } from "../app/products/listing";
 import { ProductContent, ProductDetail } from "../app/product/product-detail";
 import { CatalogListing } from "../app/products/listing";
 import {
-  apiBase, CatalogError, catalogHref, fetchProduct, fetchProducts, formatPrice, productHref, readCatalogQuery,
+  apiBase, CatalogError, catalogHref, detailSlug, fetchProduct, fetchProducts, formatPrice, productHref, readCatalogQuery,
 } from "../lib/catalog";
 import type { Product, ProductPage } from "../lib/catalog";
 
@@ -29,12 +29,23 @@ test("query parsing, URL encoding, paging and money formatting", () => {
   assert.equal(params.get("category"), "floral");
   assert.equal(params.get("sort"), "price-desc");
   assert.equal(params.get("page"), "3");
-  assert.equal(new URL(productHref(product.slug), "https://site.test").searchParams.get("slug"), product.slug);
-  assert.equal(new URL(productHref("test / &"), "https://site.test").searchParams.get("slug"), "test / &");
+  assert.equal(productHref(product.slug), "/products/test-product-1");
+  assert.equal(productHref("test / &"), "/products/test%20%2F%20%26");
   assert.equal(formatPrice(123456), "₹1,234.56");
   assert.equal(formatPrice(1), "₹0.01");
   assert.equal(formatPrice(Number.MAX_SAFE_INTEGER), "₹9,00,71,99,25,47,409.91");
   assert.equal(formatPrice(9007199254740899), "₹9,00,71,99,25,47,408.99");
+});
+
+test("detail slug resolution prefers the path and supports legacy links safely", () => {
+  assert.equal(detailSlug("/products/test-product-1", "?slug=other&utm=1"), "test-product-1");
+  assert.equal(detailSlug("/products/test-product-1/", "?x=1"), "test-product-1");
+  assert.equal(detailSlug("/product", "?slug=test-product-1&utm=1"), "test-product-1");
+  for (const [path, search] of [
+    ["/products", "?slug=test-product-1"], ["/products/a/b", ""],
+    ["/products/%2F", "?slug=test-product-1"], ["/products/%", ""],
+    ["/products/Upper", ""], ["/product", "?slug=bad%2Fslug"],
+  ]) assert.equal(detailSlug(path, search), null);
 });
 
 test("rejects malformed or inconsistent products on detail and listing", async () => {
@@ -124,7 +135,7 @@ test("listing exposes labelled filters, encoded links, pagination and empty stat
   assert.match(html, /aria-label="Product pages"/);
   assert.match(html, /page=1&amp;pageSize=12/);
   assert.match(html, /page=3&amp;pageSize=12/);
-  assert.match(html, /href="\/product\?slug=/);
+  assert.match(html, /href="\/products\/test-product-1"/);
   assert.match(html, /alt="First view"/);
   assert.match(html, /A short description/);
   assert.match(html, /Price: ₹1,234.56/);

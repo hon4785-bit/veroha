@@ -2,6 +2,7 @@ import { validateEnvironment } from '../src/config/environment';
 
 describe('environment validation', () => {
   const database = 'postgresql://test:test@localhost:5432/test';
+  const productionDatabase = `${database}?sslmode=verify-full`;
 
   it('sets safe defaults and parses the port', () => {
     expect(validateEnvironment({ DATABASE_URL: database })).toEqual({
@@ -26,7 +27,20 @@ describe('environment validation', () => {
     expect(url.pathname).toBe('/veroha_dev');
     expect(url.username).toBe('');
     expect(url.password).toBe('');
-    expect(url.searchParams.get('sslmode')).toBe('require');
+    expect(url.searchParams.get('sslmode')).toBe('verify-full');
+  });
+
+  it('requires exactly verified TLS for production database URLs', () => {
+    expect(validateEnvironment({ DATABASE_URL: productionDatabase, NODE_ENV: 'production' }).DATABASE_URL)
+      .toBe(productionDatabase);
+    for (const url of [
+      database,
+      `${database}?sslmode=require`,
+      `${productionDatabase}&sslmode=require`,
+    ]) {
+      expect(() => validateEnvironment({ DATABASE_URL: url, NODE_ENV: 'production' }))
+        .toThrow('Production DATABASE_URL must use sslmode=verify-full');
+    }
   });
 
   it('rejects incomplete database settings without disclosing secret values', () => {
@@ -61,7 +75,7 @@ describe('environment validation', () => {
     expect(validateEnvironment({
       DATABASE_URL: database, CART_CORS_ORIGINS: 'https://store.example, http://localhost:3000,https://store.example',
     }).CART_CORS_ORIGINS).toEqual(['https://store.example', 'http://localhost:3000']);
-    expect(validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'production', CART_CORS_ORIGINS: 'https://store.example' }).CART_CORS_ORIGINS)
+    expect(validateEnvironment({ DATABASE_URL: productionDatabase, NODE_ENV: 'production', CART_CORS_ORIGINS: 'https://store.example' }).CART_CORS_ORIGINS)
       .toEqual(['https://store.example']);
   });
 
@@ -72,15 +86,15 @@ describe('environment validation', () => {
   });
 
   it('rejects localhost HTTP in production', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: database, NODE_ENV: 'production', CART_CORS_ORIGINS: 'http://localhost:3000' })).toThrow('CART_CORS_ORIGINS');
+    expect(() => validateEnvironment({ DATABASE_URL: productionDatabase, NODE_ENV: 'production', CART_CORS_ORIGINS: 'http://localhost:3000' })).toThrow('CART_CORS_ORIGINS');
   });
 
   it('only enables guest carts when explicitly set to true in a non-production environment', () => {
     expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'false' }).ENABLE_GUEST_CART).toBe(false);
     expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'test' }).ENABLE_GUEST_CART).toBe(true);
     expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'development' }).ENABLE_GUEST_CART).toBe(true);
-    expect(validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'false', NODE_ENV: 'production' }).ENABLE_GUEST_CART).toBe(false);
-    expect(() => validateEnvironment({ DATABASE_URL: database, ENABLE_GUEST_CART: 'true', NODE_ENV: 'production' })).toThrow('ENABLE_GUEST_CART');
+    expect(validateEnvironment({ DATABASE_URL: productionDatabase, ENABLE_GUEST_CART: 'false', NODE_ENV: 'production' }).ENABLE_GUEST_CART).toBe(false);
+    expect(() => validateEnvironment({ DATABASE_URL: productionDatabase, ENABLE_GUEST_CART: 'true', NODE_ENV: 'production' })).toThrow('ENABLE_GUEST_CART');
   });
 
   it.each(['', 'TRUE', 'False', '1', '0', 'yes', ' true ', true, false, null])('rejects invalid ENABLE_GUEST_CART value %p', (value) => {

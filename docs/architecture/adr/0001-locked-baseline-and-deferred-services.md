@@ -27,7 +27,8 @@ Adopt the following baseline:
 - PostgreSQL rather than floating-point monetary storage.
 - Server-authoritative checkout and pricing calculations.
 
-Do not represent these decisions or planned resources as provisioned today.
+Do not represent decisions or planned resources as provisioned without
+read-only verification of the deployed state.
 
 ## Deferred services
 

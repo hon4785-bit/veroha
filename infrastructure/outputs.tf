@@ -4,10 +4,8 @@ output "backend_image_repository_url" {
 }
 
 output "backend_endpoint" {
-  description = "DEV endpoint; with TLS this is the configured certificate-covered hostname, whose DNS alias must be managed separately."
-  value = var.certificate_arn == null ? "http://${aws_lb.backend.dns_name}" : (
-    var.api_hostname == null ? null : "https://${var.api_hostname}"
-  )
+  description = "Configured HTTPS hostname, if any; DNS is managed separately and this does not imply the API is ready."
+  value       = var.certificate_arn == null ? null : "https://${var.api_hostname}"
 }
 
 output "database_endpoint" {

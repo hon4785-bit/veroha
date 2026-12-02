@@ -21,9 +21,11 @@ unconfirmed ownership and must not be modified.
 - Define a private ECR repository with immutable tags and scan-on-push, an ECS
   Fargate cluster/service/task definition, and an internet-facing ALB with
   `/health` process-liveness checks.
-- Start the ECS service at desired count zero until a scanned, immutable
-  backend image is pushed. The task definition references a bootstrap tag
-  until the image URI is supplied.
+- Start the ECS service at desired count zero. Keep it stopped until a scanned,
+  immutable backend image is pushed, HTTPS and the covered hostname are
+  configured, a separate least-privilege catalog database secret is supplied,
+  and the data-bearing API security prerequisites are reviewed. The task
+  definition references a bootstrap tag until the image URI is supplied.
 - Create a private, encrypted PostgreSQL RDS instance with AWS-managed master
   password in Secrets Manager, seven-day backups and deletion protection.
   Allow database ingress only from the ECS application security group.
@@ -33,8 +35,9 @@ unconfirmed ownership and must not be modified.
 - Create a 30-day CloudWatch log group and basic ECS, ALB and RDS alarms.
   Alert actions remain unset until ownership and notification design exist.
 - Support an ACM certificate variable for HTTPS and HTTP-to-HTTPS redirect.
-  With no certificate, the DEV endpoint forwards HTTP only and is limited to
-  the non-sensitive health API.
+  With no certificate, the public HTTP listener forwards only `/health` to
+  the target group; all other paths return 503. HTTPS redirects HTTP and
+  forwards to the service.
 - Omit WAF from this DEV-only slice until the domain, rule policy, abuse
   controls and recurring-cost estimate are defined. Re-evaluate before
   exposing customer or sensitive traffic.
@@ -47,14 +50,14 @@ unconfirmed ownership and must not be modified.
   availability. Neither is a production availability design.
 - NAT, ALB, RDS, Fargate (when enabled), storage, backups and logs incur
   recurring cost even under low request volume.
-- The current process-only health API does not connect to PostgreSQL. Its
-  credential-free URL allows the service to start without exposing the
-  master secret. Before data-bearing application modules are introduced,
-  provision and configure a least-privilege application DB role and secret.
-- The backend connection URL uses TLS with `sslmode=require`; certificate
-  verification and a verified RDS CA trust bundle remain production
-  requirements.
-- Infra code is not evidence that resources exist. A human must review the
-  account, state, plan, TLS certificate, cost and image flow before apply.
+- The process-only health API does not connect to PostgreSQL; the catalog API
+  does. Before enabling ECS tasks, provision a separate least-privilege
+  application DB role and secret, apply migrations to the dedicated database,
+  verify the RDS CA trust chain, and resolve the catalog API's wildcard CORS
+  policy. Never grant the ECS roles access to the RDS-managed master secret.
+- Production database URLs must use TLS with `sslmode=verify-full`.
+- Infra code is not evidence that resources exist. Verify AWS state after
+  apply, and review the account, state, plan, TLS certificate, cost and image
+  flow before each subsequent apply.
 - No production apply, DNS cutover or destructive operation is authorized by
   this ADR.

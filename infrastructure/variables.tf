@@ -42,8 +42,8 @@ variable "certificate_arn" {
   nullable    = true
 
   validation {
-    condition     = var.certificate_arn == null || can(regex("^arn:aws(-us-gov|-cn)?:acm:ap-south-1:[0-9]{12}:certificate/[0-9a-fA-F-]+$", var.certificate_arn))
-    error_message = "certificate_arn must be an ACM certificate ARN in ap-south-1."
+    condition     = var.certificate_arn == null ? true : can(regex("^arn:aws:acm:ap-south-1:${var.aws_account_id}:certificate/[0-9a-fA-F-]+$", var.certificate_arn))
+    error_message = "certificate_arn must be an ACM certificate ARN in the target account and ap-south-1."
   }
 }
 
@@ -108,7 +108,7 @@ variable "db_final_snapshot_identifier" {
 }
 
 variable "backend_image" {
-  description = "Immutable backend image URI. Leave null for the initial ECR-only apply; set after a scanned image is pushed."
+  description = "Backend image pinned by sha256 digest in this environment's ECR repository. Leave null for foundation bootstrap."
   type        = string
   default     = null
   nullable    = true
@@ -121,13 +121,33 @@ variable "backend_image" {
   }
 }
 
+variable "catalog_database_secret_arn" {
+  description = "ARN of an independently bootstrapped Secrets Manager secret containing the complete catalog application DATABASE_URL; never the RDS master secret."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = var.catalog_database_secret_arn == null ? true : can(regex(
+      "^arn:aws:secretsmanager:ap-south-1:${var.aws_account_id}:secret:veroha-dev-catalog-database-url-[A-Za-z0-9]{6}$",
+      var.catalog_database_secret_arn
+    ))
+    error_message = "catalog_database_secret_arn must be the full ARN of the dedicated veroha-dev-catalog-database-url secret in the target account and region."
+  }
+}
+
 variable "desired_count" {
-  description = "DEV ECS task count. Keep at zero until an immutable image has been built, scanned, and pushed."
+  description = "DEV ECS task count. Catalog deployment is currently blocked; keep at zero."
   type        = number
   default     = 0
 
   validation {
     condition     = contains([0, 1], var.desired_count) && (var.desired_count == 0 || var.certificate_arn != null)
     error_message = "DEV desired_count must be 0 or 1, and a certificate_arn is required before running tasks."
+  }
+
+  validation {
+    condition     = var.desired_count == 0 || var.catalog_database_secret_arn != null
+    error_message = "A dedicated catalog database secret is required before running tasks."
   }
 }

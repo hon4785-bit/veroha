@@ -171,4 +171,30 @@ describe('CatalogService', () => {
     prisma.product.findFirst.mockResolvedValueOnce(null);
     await expect(service.findBySlug('hidden-product')).resolves.toBeNull();
   });
+
+  it('prefers an active UUID-shaped slug, then falls back to the active ID', async () => {
+    const id = '123e4567-e89b-12d3-a456-426614174000';
+    await service.findByIdentifier(id);
+    expect(prisma.product.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.product.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { slug: id, active: true },
+    }));
+    prisma.product.findFirst.mockClear().mockResolvedValueOnce(null).mockResolvedValueOnce(databaseProduct);
+    await expect(service.findByIdentifier(id)).resolves.toEqual(expect.objectContaining({ slug: 'amber-veil' }));
+    expect(prisma.product.findFirst).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      where: { id, active: true },
+    }));
+    prisma.product.findFirst.mockReset().mockResolvedValue(null);
+    await expect(service.findByIdentifier(id)).resolves.toBeNull();
+    expect(prisma.product.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not attempt an ID query for ordinary or UUID-like slugs', async () => {
+    prisma.product.findFirst.mockResolvedValue(null);
+    await expect(service.findByIdentifier('123e4567-e89b-invalid')).resolves.toBeNull();
+    expect(prisma.product.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.product.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { slug: '123e4567-e89b-invalid', active: true },
+    }));
+  });
 });
