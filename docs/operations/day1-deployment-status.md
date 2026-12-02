@@ -8,8 +8,8 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 
 | Component | Status | Verified details |
 |---|---|---|
-| GitHub repository | PROVISIONED | [hon4785-bit/veroha](https://github.com/hon4785-bit/veroha), branch `main`; catalog/backend changes are pending push |
-| GitHub Actions CI | PENDING PUSH | Prior CI passed; current changes passed local CI-equivalent checks |
+| GitHub repository | PROVISIONED | [hon4785-bit/veroha](https://github.com/hon4785-bit/veroha), branch `main`; catalog/backend implementation pushed as `e72917d` |
+| GitHub Actions CI | PASSED | Current implementation commit passed [run 46778799762](https://github.com/hon4785-bit/veroha/actions/runs/46778799762) |
 | Amplify landing page | DEPLOYED | <https://main.d3i8hh32hc6gck.amplifyapp.com/>; HTTPS homepage and logo returned HTTP 200 |
 | Amplify DEV branch | PROVISIONED AND VERIFIED | <https://dev.d3i8hh32hc6gck.amplifyapp.com/>; Terraform-managed branch, manual deployment job `1` succeeded |
 | Amplify source automation | BLOCKED | Manual ZIP deployment; GitHub auto-build is disabled |
@@ -108,4 +108,5 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 - The Amplify `main` homepage and logo previously returned HTTP 200 over
   HTTPS. No Amplify deploy, API connection, DNS change or custom-domain
   change was made during this cycle.
-- GitHub Actions has not yet run for the pending push of this change set.
+- GitHub Actions run `46778799762` completed successfully for implementation
+  commit `e72917d`.
