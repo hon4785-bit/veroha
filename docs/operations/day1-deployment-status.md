@@ -9,7 +9,7 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Component | Status | Verified details |
 |---|---|---|
 | GitHub repository | PROVISIONED | [hon4785-bit/veroha](https://github.com/hon4785-bit/veroha), branch `main`; catalog/backend implementation pushed as `e72917d` |
-| GitHub Actions CI | PASSED | Latest documentation commit `5ac3749` passed [run 46779084108](https://github.com/hon4785-bit/veroha/actions/runs/46779084108) |
+| GitHub Actions CI | PASSED | Prior status-document commit `5ac3749` passed [run 46779084108](https://github.com/hon4785-bit/veroha/actions/runs/46779084108) |
 | Amplify landing page | DEPLOYED | <https://main.d3i8hh32hc6gck.amplifyapp.com/>; HTTPS homepage and logo returned HTTP 200 |
 | Amplify DEV branch | PROVISIONED AND VERIFIED | <https://dev.d3i8hh32hc6gck.amplifyapp.com/>; Terraform-managed branch, manual deployment job `1` succeeded |
 | Amplify source automation | BLOCKED | Manual ZIP deployment; GitHub auto-build is disabled |
