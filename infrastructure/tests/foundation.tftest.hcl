@@ -81,6 +81,21 @@ run "dev_foundation_plan" {
     )
     error_message = "Guest cart must be explicitly disabled and no bootstrap secret injected."
   }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.target_5xx.metric_name == "HTTPCode_Target_5XX_Count" &&
+      aws_cloudwatch_metric_alarm.target_5xx.threshold == 1 &&
+      aws_cloudwatch_metric_alarm.target_5xx.period == 300 &&
+      aws_cloudwatch_metric_alarm.target_5xx.evaluation_periods == 1 &&
+      aws_cloudwatch_metric_alarm.unhealthy_targets.metric_name == "UnHealthyHostCount" &&
+      aws_cloudwatch_metric_alarm.unhealthy_targets.threshold == 1 &&
+      aws_cloudwatch_metric_alarm.unhealthy_targets.period == 300 &&
+      aws_cloudwatch_metric_alarm.unhealthy_targets.evaluation_periods == 2 &&
+      aws_cloudwatch_metric_alarm.unhealthy_targets.treat_missing_data == "notBreaching"
+    )
+    error_message = "Backend target 5xx and unhealthy target alarms must use the reviewed thresholds."
+  }
 }
 
 run "running_tasks_require_tls" {

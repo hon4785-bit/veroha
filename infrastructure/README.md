@@ -58,8 +58,10 @@ is not deployment evidence; verify actual AWS state after each apply.
   abuse/rate-limit requirements are settled, and an ACL plus managed rules add
   recurring cost. Revisit WAF before sensitive/public launch traffic with a
   documented rule design and cost estimate.
-- CloudWatch log retention is 30 days; alarms are observable in CloudWatch but
-  have no notification actions until an alert owner/channel is selected.
+- CloudWatch log retention is 30 days. The DEV alarms below have no
+  notification actions: operators must inspect CloudWatch until an owner,
+  destination, and tested delivery are configured. They are not a complete
+  alerting system.
 - PostgreSQL and upgrade export log groups have explicit 30-day retention.
 - The ALB health check is the existing process-liveness `GET /health`; it
   does not test the database.
@@ -68,6 +70,24 @@ is not deployment evidence; verify actual AWS state after each apply.
   and tested alarm notifications before customer or sensitive traffic.
 - UAT and production tfvars files are reserved examples only; this Terraform
   root rejects those environments and must not be used to provision them.
+
+## DEV alarm inventory
+
+| Alarm | Trigger |
+| --- | --- |
+| API ALB 5xx | At least one ALB-generated 5xx in one 5-minute period. |
+| Backend target 5xx | At least one target-generated 5xx in one 5-minute period. |
+| Backend unhealthy targets | At least one unhealthy target in each of two 5-minute periods. |
+| Backend CPU | Average ECS service CPU above 80% in each of two 5-minute periods. |
+| Database CPU | Average RDS CPU above 80% in each of two 5-minute periods. |
+| Database free storage | Minimum RDS free storage below 5 GiB in each of two 5-minute periods. |
+
+These are DEV starting thresholds, not tuned service objectives. Missing data
+is treated as non-breaching: in particular, the target alarm does not detect
+an empty target group or a stopped service. The target alarms cover the
+existing public ALB target group, not the unprovisioned private API edge.
+Add deployment-specific availability and edge monitoring before starting
+tasks. There is no configured operator notification or tested alert delivery.
 
 ## Domain and HTTPS preparation
 

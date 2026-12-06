@@ -125,6 +125,27 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 
 ## AWS-provided endpoint request: 2026-12-06
 
+- Follow-up monitoring investigation: in the 14:35, 14:45 and 14:50
+  +05:30 five-minute periods, ALB-generated 5xx sums and fixed-response
+  counts matched at 1, 1 and 2 respectively. The listener deliberately
+  returns 503 for non-health requests, and the target group is empty. This
+  is consistent with fixed responses, but disabled ALB access logs prevent
+  attributing individual requests or ruling out another source.
+- Two DEV CloudWatch alarms were added with a reviewed Terraform plan:
+  backend target 5xx and unhealthy target count. Apply added two resources,
+  changed none and destroyed none; the subsequent plan was a no-op. Both
+  initially reported `INSUFFICIENT_DATA` and neither has notification
+  actions. See the [alarm inventory](../../infrastructure/README.md#dev-alarm-inventory)
+  for thresholds, missing-data limitations and operator notification gaps.
+- The dedicated DEV RDS reported available encrypted automated snapshots and
+  seven-day backup retention, with a latest restorable time of
+  2026-12-06 09:58:03 UTC. A restore has not been tested. The migration SQL
+  contains no `DROP` or `TRUNCATE`, but changes schema and one migration takes
+  an exclusive products lock and refuses a nonempty table. The live schema,
+  migration history and table contents are unknown; no migration was run.
+  The existing runtime image lacks the Prisma CLI and migration files, so it
+  cannot run `prisma migrate deploy` as requested without a separately built,
+  reviewed migration artifact and controlled bootstrap procedure.
 - The owner selected the existing Amplify default HTTPS hostname and asked for
   an AWS-provided HTTPS API hostname; no custom domain purchase or DNS change
   is authorized. The frontend homepage returned HTTP 200. AWS documents

@@ -20,6 +20,7 @@ the ECS service is stopped and no live catalog or cart API is connected.
 Authentication, checkout, payments and admin workflows are not implemented.
 See the [deployment status](./docs/operations/day1-deployment-status.md) and
 [security review](./SECURITY-REVIEW.md) for verified evidence and blockers.
+DEV CloudWatch alarms exist but have no operator notification destination.
 Never commit credentials or production data.
 
 ## Launch checklist
