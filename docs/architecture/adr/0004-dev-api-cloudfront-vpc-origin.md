@@ -1,14 +1,24 @@
 # ADR 0004: Optional DEV API CloudFront VPC Origin
 
-- **Status:** Repository preparation only; provisioning and use require approval
+- **Status:** Superseded as an activation option; historical repository preparation is blocked
 - **Date:** 2026-12-06
 - **Scope:** DEV API only; amends ADR 0003's CloudFront deferral for this experiment
 
 ## Decision
 
-Evaluate an opt-in, default-off API-only CloudFront distribution to obtain an
-AWS-provided `cloudfront.net` HTTPS endpoint without a custom domain or public
-HTTP API listener. A separate internal ALB in private subnets is a VPC origin;
+**2026-12-06 clarification:** HTTP origins are prohibited in every environment,
+including synthetic DEV tests. The earlier synthetic DEV exception is
+explicitly rejected: no exception is currently authorized for this HTTP
+origin. `enable_dev_api_cloudfront` defaults to `false` and
+its Terraform variable validation rejects `true`. Do not remove or bypass that
+gate. The code below is historical preparation, not an available path.
+Any replacement requires a separately reviewed TLS design and ADR. See
+[AWS-provided endpoint and origin TLS assessment](../aws-endpoint-origin-tls-assessment.md).
+
+The original proposal was to evaluate an opt-in API-only CloudFront
+distribution to obtain an AWS-provided `cloudfront.net` HTTPS endpoint without
+a custom domain or public HTTP API listener. A separate internal ALB in private
+subnets is a VPC origin;
 its ingress accepts only the AWS-managed CloudFront VPC-origin security group.
 The existing public ALB and zero-task gate remain in place. A separate target
 group and ECS load-balancer attachment are necessary because target groups
@@ -17,9 +27,8 @@ ALB without mixing inline and separate rules on the existing task group.
 No deployment or task startup is authorized.
 
 CloudFront terminates viewer TLS. CloudFront-to-ALB and ALB-to-task HTTP are
-unencrypted even though private: **not approved for customer, authentication,
-payment or other sensitive traffic** without explicit security review and
-approval. The default certificate does not provide a custom hostname. Evaluate
+unencrypted even though private and prohibited for all traffic, including DEV.
+The default certificate does not provide a custom hostname. Evaluate
 end-to-end TLS, WAF, abuse controls, logging/privacy, readiness, CORS and
 rollback before any real traffic. The separate CloudFront distribution for the
 Amplify frontend remains deferred; this decision does not change it.
@@ -38,10 +47,9 @@ incur request, transfer and ALB hourly/capacity charges even at low traffic.
 AWS creates the VPC-origin managed SG after VPC-origin creation; Terraform
 looks it up in the same VPC and fails closed on zero or multiple matches.
 The exact AWS-created name, lookup timing and VPC-origin creation without
-prior ingress remain **provisioning blockers** until independently verified;
-offline mocks cannot establish these service behaviors. Any DEV verification
-that writes to AWS requires separate human approval. Do not substitute broader
-CIDR ingress if verification fails.
+prior ingress remain unverified; offline mocks cannot establish these service
+behaviors. Their verification would not authorize this prohibited HTTP-origin
+configuration. Do not substitute broader CIDR ingress.
 Confirm supported AZs, available private IPv4 capacity, VPC internet gateway,
 service-linked role prerequisites, quotas, default NACL return traffic and
 regional support before provisioning. Review the plan for unintended changes.
@@ -135,17 +143,14 @@ authentication/OTP data, personal addresses, cart/order data and payment
 workflow details. HTTPS at the viewer edge does not protect these origin
 legs.
 
-**Gate:** Until the edge-to-ALB and ALB-to-task legs have been separately
-configured and verified as TLS with the required peer trust/hostname
-validation, allow at most explicitly approved, isolated DEV testing using
-synthetic, non-sensitive data and no customer credentials. Any such exception
-requires written, time-bounded security-owner approval that names the exact
-environment, endpoint, data classification and rollback/expiry condition.
-This is not approval for customer, authentication, payment, personal,
-administrative or production traffic. Before such traffic, require a reviewed
+**Gate:** The former synthetic DEV HTTP-origin exception is superseded and
+revoked; HTTP origins are prohibited even in DEV. Variable validation blocks
+the current CloudFront experiment. Before any replacement path is used, require a reviewed
 TLS design for both hops, successful certificate-chain/hostname and protocol
 tests, private-origin reachability controls, application auth, CORS, logging
-and abuse/WAF review, and explicit launch approval. Do not treat successful
+and abuse/WAF review, and explicit approval appropriate to the environment.
+ALB target TLS does not itself meet a requirement for certificate and hostname
+validation on that hop. Do not treat successful
 HTTPS from a browser to CloudFront or API Gateway as proof of origin TLS.
 
 ### Evidence (AWS documentation)
