@@ -133,6 +133,12 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   could not be inspected because `getcap` was unavailable. ECS runtime
   capabilities remain unverified. `dpkg-source` was absent from the runtime
   image; `login` was present.
+- Against an isolated disposable PostgreSQL 16 instance, the hardened
+  candidate applied all three repository migrations, wrote synthetic data
+  through Prisma, served a catalog response and enforced a price constraint.
+  The migration files were mounted read-only. The test containers and internal
+  network were removed. RDS PostgreSQL 18, TLS and deployed credentials were
+  not tested.
 - ECR immutable tag `dev-security-hardening-20261206-amd64` points to
   single-manifest digest
   `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`.
