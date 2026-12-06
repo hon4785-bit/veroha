@@ -1,6 +1,7 @@
 # VEROHA Day 1 deployment status
 
-**Verified:** 2026-12-02
+**Historical verification:** 2026-12-02. See the later verification sections
+below for checks performed on 2026-12-05 and 2026-12-06.
 **Scope:** Public marketing landing page, local catalog-to-cart verification,
 and the applied DEV backend foundation. No live ecommerce API is deployed.
 
@@ -19,6 +20,8 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Dedicated VEROHA RDS | PROVISIONED AND VERIFIED | `veroha-dev-postgres`, PostgreSQL 18.3, private, encrypted, deletion-protected; no application role, migrations or catalog data |
 | ECS backend service | TERRAFORM ONLY / STOPPED | Service is `ACTIVE`, desired/running/pending tasks all `0`; the pushed image is not deployed |
 | Backend image in ECR | PROVISIONED AND VERIFIED / DEPLOYMENT BLOCKED | `dev-e72917d-amd64`, `linux/amd64`, digest `sha256:16e7025a602b289160c42986d2e9e64c9579ae47c66fe0943bf231438fe2eb04`; scan completed with 6 HIGH, 9 MEDIUM, and 5 LOW findings |
+| Candidate backend image in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-candidate-20261206-amd64`, `linux/amd64`, digest `sha256:564f8f95c17848d5749c892961667f5b95de1e6ca775a6844c73d241a989d352`; scan completed with 4 HIGH and 2 MEDIUM findings |
+| Hardened backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-hardening-20261206-amd64`, `linux/amd64`, digest `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`; scan completed with 4 HIGH and 2 MEDIUM findings |
 | ALB backend endpoint | BLOCKED | No ACM certificate or DNS; `backend_endpoint` is null. HTTP returns 503 for `/health` and catalog paths because there are no tasks |
 | Product catalog | IMPLEMENTED LOCALLY / NOT DEPLOYED | Product API and migrations tested against disposable PostgreSQL; synthetic data only |
 | Guest cart | IMPLEMENTED LOCALLY / NOT DEPLOYED | Desktop and mobile real-browser flows passed against the local API and disposable PostgreSQL; AWS cart remains disabled |
@@ -106,12 +109,182 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   passed. Amplify DEV Terraform validation and two mocked tests passed.
   The latest AWS-backed plan was a no-op; the final apply added three
   resources, with zero changes or destroys.
-- AWS read-only checks verified the ECS service is active with zero tasks,
-  ECR is empty, the target group is associated with the ALB, RDS is available,
-  and both tested ALB paths return HTTP 503. `app-prod-pg` remains separate,
-  private and unmodified.
+- Earlier AWS read-only checks recorded an empty ECR repository before the
+  subsequent image push and scan recorded above. The same earlier checks
+  recorded zero ECS tasks, the target group associated with the ALB, RDS
+  available, and HTTP 503 for both tested ALB paths. These observations are
+  historical, not evidence of current state.
 - The Amplify `main` homepage and logo previously returned HTTP 200 over
   HTTPS. No Amplify deploy, API connection, DNS change or custom-domain
   change was made during this cycle.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
+
+## Hardened image candidate: 2026-12-06
+
+- The runtime stage removes the setuid bits from `mount` and `umount` after
+  installing and upgrading packages. This is a defense-in-depth measure, not
+  a vulnerability fix; the assessment and outstanding reviews below apply.
+- A fresh AMD64 build succeeded with the `desktop-linux` builder. Its runtime
+  was verified as the non-root `node` user, with non-setuid `mount`, `umount`
+  and `nsenter`, and no active `/etc/fstab` entries. A local container's
+  `/health` endpoint returned `{"status":"ok"}` without a database connection.
+  The local node process had no effective capabilities; file capabilities
+  could not be inspected because `getcap` was unavailable. ECS runtime
+  capabilities remain unverified. `dpkg-source` was absent from the runtime
+  image; `login` was present.
+- ECR immutable tag `dev-security-hardening-20261206-amd64` points to
+  single-manifest digest
+  `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`.
+  The Basic scan completed at 10:08:03 +05:30 with the same four HIGH and
+  two MEDIUM findings and package versions listed in the assessment below.
+  Debian's separately reported glibc finding also remains unresolved. No
+  finding was suppressed and no exception was approved.
+- The candidate was built from uncommitted source changes. The ECS service
+  remained at zero tasks during the build and push. Neither candidate is
+  approved for deployment.
+
+## Image candidate and scan: 2026-12-06
+
+- Docker Desktop 4.100.1 was installed but stopped, and its CLI directory was
+  absent from `PATH`; the earlier unavailable-tool check did not establish
+  that a previous image build had failed. Docker Desktop was started and its
+  `desktop-linux` builder verified with Docker 29.9.3, Buildx 0.38.1 and
+  BuildKit 0.34.2. The builder supports AMD64. No unrelated Docker resources
+  were removed.
+- Both Dockerfile stages were changed from the floating
+  `node:22-bookworm-slim` tag to `node:22.23.5-trixie-slim`, pinned to index
+  digest `sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6`.
+  The build updates installed Debian packages and installs OpenSSL and CA
+  certificates. At build time the runtime image contained util-linux
+  `2.41.5-0+deb13u1`, zlib `1:1.3.dfsg+really1.3.1-1+deb13u1`, PAM
+  `1.7.0-5`, glibc `2.41-12+deb13u5`, and OpenSSL `3.5.10-1~deb13u1`.
+- The fresh AMD64 build succeeded. An isolated local container returned
+  `{"status":"ok"}` from `/health`; this is process liveness only and did not
+  test database connectivity. Backend tests passed: 96 passed, 7 PostgreSQL
+  tests skipped. No production data was used.
+- The new immutable ECR tag `dev-security-candidate-20261206-amd64` points to
+  single-manifest digest
+  `sha256:564f8f95c17848d5749c892961667f5b95de1e6ca775a6844c73d241a989d352`.
+  Its ECR Basic scan completed on 2026-12-06 at 09:19:15 +05:30 with 4 HIGH
+  and 2 MEDIUM findings:
+
+  | Severity | CVE | ECR source package | Installed version |
+  | --- | --- | --- | --- |
+  | HIGH | CVE-2026-78410 | util-linux | `2.41.5-0+deb13u1` |
+  | HIGH | CVE-2026-76642 | util-linux | `2.41.5-0+deb13u1` |
+  | HIGH | CVE-2026-78408 | util-linux | `2.41.5-0+deb13u1` |
+  | HIGH | CVE-2026-78409 | util-linux | `2.41.5-0+deb13u1` |
+  | MEDIUM | CVE-2026-91094 | dpkg | `1.22.22` |
+  | MEDIUM | CVE-2026-3184 | util-linux | `2.41.5-0+deb13u1` |
+
+- Debian's tracker listed the candidate Trixie util-linux package as
+  vulnerable to all four HIGH findings, with fixes in unstable but no Trixie
+  fixed version listed at the time checked. The move to Trixie therefore
+  introduces findings that Debian listed as not affecting Bookworm; do not
+  interpret the lower ECR count as a security approval.
+- ECR did not report the old image's glibc finding
+  [CVE-2026-84243](https://security-tracker.debian.org/tracker/CVE-2026-84243)
+  on the candidate. However, Debian's tracker listed candidate glibc
+  `2.41-12+deb13u5` as vulnerable. This discrepancy and the applicability of
+  all findings require review. The other old HIGH findings absent from the
+  new scan are not thereby independently proven remediated.
+- The ECR upload used a temporary credential helper that obtains the ECR
+  authorization token in memory; no token was written to Docker configuration.
+  ECS remained at desired/running/pending `0/0/0` after the upload. Neither
+  image is approved for deployment. HTTPS, database credentials, migrations,
+  database connectivity and security review remain prerequisites.
+- All three migrations were applied and reported up to date on a fresh,
+  isolated PostgreSQL 16 instance. The initial AMD64 candidate wrote
+  synthetic data with Prisma, served it through the catalog API, and
+  enforced a price constraint. The disposable network and database were
+  removed. This did not test the guarded PostgreSQL suites, RDS PostgreSQL 18,
+  TLS, or deployed credentials.
+
+### Candidate finding assessment
+
+The following assessments are not accepted exceptions. Debian's tracker
+listed no Trixie fixes for these findings when checked on 2026-12-06. The
+fixed versions listed below are from Debian unstable, not approved upgrades
+for this image.
+
+| Finding | Required conditions and proposed controls | Debian unstable fix |
+| --- | --- | --- |
+| HIGH [CVE-2026-78410](https://security-tracker.debian.org/tracker/CVE-2026-78410) | Requires an authorized restricted bind mount and control of the source or ancestor. Remove setuid from mount utilities and prohibit such fstab entries. | util-linux `2.42.3-1` |
+| HIGH [CVE-2026-76642](https://security-tracker.debian.org/tracker/CVE-2026-76642) | Requires a failed mount helper and privileged post-mount hooks. Remove setuid from mount utilities and prohibit those configurations. | util-linux `2.42.3-1` |
+| HIGH [CVE-2026-78408](https://security-tracker.debian.org/tracker/CVE-2026-78408) | Requires a privileged operator to invoke `nsenter --join-cgroup` against an attacker-controlled target. Prohibit that operation; nsenter being non-setuid does not prevent privileged use. | util-linux `2.42.4-1` |
+| HIGH [CVE-2026-78409](https://security-tracker.debian.org/tracker/CVE-2026-78409) | The restricted-user path requires an authorized `X-mount.subdir` entry and Linux 6.15 or later. Remove setuid from mount utilities and prohibit that entry. Resolve the discrepancy between Debian's Trixie status and the upstream affected-version range. | util-linux `2.42.3-1` |
+| MEDIUM [CVE-2026-91094](https://security-tracker.debian.org/tracker/CVE-2026-91094) | Requires unpacking a malicious 3.0 quilt source package. Do not unpack untrusted source packages; verify the relevant binary and runtime usage. | dpkg `1.23.12` |
+| MEDIUM [CVE-2026-3184](https://security-tracker.debian.org/tracker/CVE-2026-3184) | Requires the `login -h` path and affected host-based PAM rules. Do not expose that login path or rely on those rules. | util-linux `2.42-1` |
+| HIGH [CVE-2026-84243](https://security-tracker.debian.org/tracker/CVE-2026-84243), not reported by ECR | Debian lists candidate glibc as vulnerable. Exploitation requires attacker-controlled `LANGUAGE`, a non-C locale, a readable crafted catalog and a gettext trust boundary. Sanitize locale environment and prevent untrusted catalog placement; the image's initial POSIX locale alone is not proof of safety. | glibc `2.43-8` |
+
+The initial candidate ran as the non-root `node` user, had setuid `mount` and
+`umount`, non-setuid `nsenter`, and no active `/etc/fstab` entries. Removing
+the mount utilities' setuid bits is defense in depth, not a package fix or
+scanner suppression. It does not prevent privileged callers or callers with
+sufficient capabilities and does not address nsenter, dpkg, login or glibc.
+Verify final executable modes and capabilities, fstab, runtime capabilities,
+privileged execution paths and application functionality in any replacement
+candidate. A security owner must review each residual risk before deployment.
+
+## Read-only verification and image findings: 2026-12-05
+
+- The authenticated caller was the root principal in account `807128273165`.
+  The AWS CLI had no default region configured; checks explicitly used
+  `ap-south-1`.
+- The DEV Terraform state object was accessible in S3. Only object metadata was
+  checked; no Terraform plan or state-content review was performed.
+- ECR repository `veroha-dev-backend` was accessible, with immutable tags and
+  scan-on-push. The recorded AMD64 tag still points to the recorded digest.
+- ECS service `veroha-dev-backend` was active with desired, running and pending
+  counts of zero. Both `veroha-dev-postgres` and `app-prod-pg` were available,
+  private and deletion-protected according to RDS metadata. Neither database
+  was connected to or modified. No ACM certificate was listed in the region.
+- The recorded image's completed ECR scan reported 6 HIGH, 9 MEDIUM and 5 LOW
+  findings. The HIGH findings identify these source packages and installed
+  versions; this does not establish which binary packages or layers need
+  changing:
+
+  | CVE | ECR source package | Installed version |
+  | --- | --- | --- |
+  | CVE-2026-53613 | util-linux | `2.38.1-5+deb12u3` |
+  | CVE-2026-53615 | util-linux | `2.38.1-5+deb12u3` |
+  | CVE-2026-85091 | zlib | `1.2.13.dfsg-1` |
+  | CVE-2025-6020 | pam | `1.5.2-6+deb12u2` |
+  | CVE-2026-78410 | util-linux | `2.38.1-5+deb12u3` |
+  | CVE-2026-84243 | glibc | `2.36-9+deb12u14` |
+
+- Debian's security tracker lists Bookworm fixed source versions for
+  [CVE-2026-85091](https://security-tracker.debian.org/tracker/CVE-2026-85091)
+  (`1:1.2.13.dfsg-1+deb12u1`) and
+  [CVE-2025-6020](https://security-tracker.debian.org/tracker/CVE-2025-6020)
+  (`1.5.2-6+deb12u3`). For
+  [CVE-2026-78410](https://security-tracker.debian.org/tracker/CVE-2026-78410),
+  it lists Bookworm as not affected; reconcile this with ECR before deciding
+  whether the finding applies. The tracker did not list a Bookworm fixed
+  version for [CVE-2026-53613](https://security-tracker.debian.org/tracker/CVE-2026-53613),
+  [CVE-2026-53615](https://security-tracker.debian.org/tracker/CVE-2026-53615)
+  or [CVE-2026-84243](https://security-tracker.debian.org/tracker/CVE-2026-84243)
+  in the checked advisory tables. Absence of a listed fix does not establish
+  that none exists. Assess applicability and fixes using authoritative
+  package and image evidence.
+- No replacement image was built or scanned: no Docker-compatible build tool
+  was available. No AWS resources were changed and no task was deployed.
+
+## Image scan evidence needed before remediation
+
+The recorded scan identifies source packages and installed versions as noted
+above, but does not establish the affected binary packages or image layers.
+The original image used a floating base tag; the candidate pins its base
+digest but installs OS packages from unpinned repositories. A later rebuild
+therefore cannot be assumed to reproduce either image.
+
+Preserve the scanner type, scan status and timestamp, digest, and for each
+finding its CVE, severity, package and installed version, fixed version (if
+available), affected layer/origin, and source reference. Handle account and
+repository metadata according to access policies; do not commit credentials.
+Security should map each HIGH finding to a verified remediation or documented
+exception, then review and rescan a new immutable candidate before any
+deployment decision. A package audit alone is not a substitute for an image
+scan. Do not delete the recorded immutable images or enable ECS tasks as part
+of evidence collection.

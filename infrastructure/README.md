@@ -144,10 +144,13 @@ unique `db_final_snapshot_identifier` if a prior snapshot already uses the
 configured default; do not delete or overwrite snapshots as part of routine
 planning. The frontend uses Amplify's managed CDN; no separate distribution.
 
-The foundation includes an ECR repository and an ECS service with zero
-running tasks; the ECR repository currently has no images. Build, scan and
-push an immutable image through an approved credential-safe pipeline before
-updating `backend_image`. The service is intentionally gated at
+The DEV foundation defines an ECR repository and an ECS service gated at
+zero tasks. An earlier check recorded an empty repository; the later
+2026-12-02 image push and scan are documented in
+[day1-deployment-status.md](../docs/operations/day1-deployment-status.md). Neither observation establishes
+current AWS state. Assess the recorded HIGH findings and scan a new immutable
+candidate through an approved credential-safe pipeline before considering
+an update to `backend_image`. The service is intentionally gated at
 `desired_count = 0` until the security prerequisites in `compute.tf` are
 reviewed and resolved. The task definition has only non-secret RDS endpoint
 settings; no application database role or secret is provisioned. The RDS
