@@ -1,0 +1,33 @@
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f AS build
+WORKDIR /app
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nodejs=22.23.5-r0 npm openssl ca-certificates curl
+RUN curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+      --output /tmp/ap-south-1-bundle.pem \
+      https://truststore.pki.rds.amazonaws.com/ap-south-1/ap-south-1-bundle.pem \
+    && echo "ca4a9dc14e06c3f84274eff3ffed0e5d4d3463141593e1159eb4a0904df6cd74  /tmp/ap-south-1-bundle.pem" \
+      | sha256sum -c -
+COPY package.json package-lock.json ./
+# Install only the existing, lockfile-pinned CLI and its transitive dependencies.
+RUN node -e "const p=require('./package.json'),l=require('./package-lock.json'); if(p.devDependencies.prisma !== '6.19.3' || l.packages['node_modules/prisma'].version !== p.devDependencies.prisma) process.exit(1)" \
+    && npm pkg delete dependencies devDependencies \
+    && npm pkg set dependencies.prisma=6.19.3 \
+    && npm ci --omit=dev --no-audit --no-fund
+
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+ENV NODE_ENV=production CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 HOME=/tmp
+WORKDIR /app
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nodejs=22.23.5-r0 openssl ca-certificates \
+    && addgroup -g 1000 -S node \
+    && adduser -u 1000 -S -G node node
+COPY --from=build /tmp/ap-south-1-bundle.pem /tmp/ap-south-1-bundle.pem
+RUN awk '/-----BEGIN CERTIFICATE-----/ { n++; out = sprintf("/usr/local/share/ca-certificates/aws-rds-ap-south-1-%d.crt", n) } n { print > out } END { if (!n) exit 1 }' /tmp/ap-south-1-bundle.pem \
+    && chmod 0644 /usr/local/share/ca-certificates/aws-rds-ap-south-1-*.crt \
+    && rm /tmp/ap-south-1-bundle.pem \
+    && update-ca-certificates
+COPY --from=build /app/node_modules ./node_modules
+COPY prisma ./prisma
+COPY migration-runner.cjs ./migration-runner.cjs
+USER node
+CMD ["node", "migration-runner.cjs"]

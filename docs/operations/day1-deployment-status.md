@@ -129,6 +129,15 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   enabling the historical HTTP-only CloudFront experiment. The default live
   plan remains a no-op, ECS remains at zero, and no TLS API origin has been
   provisioned or integration-tested.
+- A separate non-root migration image now packages Prisma 6.19.3 and all three
+  migration files. Local ARM64 and emulated AMD64 images applied and rechecked
+  the migrations against disposable PostgreSQL over strict TLS; wrong hostname
+  and untrusted CA were rejected. The migration runner also rejects mismatched
+  target host/database before starting Prisma. The local AMD64 image ID is
+  `sha256:c57756f62c356768cf074f85421691cf6b3115700915dfddbff382fc5a947881`;
+  it has not been pushed or scanned. This is not an ECS task or evidence of
+  live RDS TLS or migration status. See the
+  [migration artifact instructions](../../backend/MIGRATION-ARTIFACT.md).
 - The existing ALB is internet-facing and access logging is disabled. The
   only VEROHA-named S3 bucket found is the Terraform state bucket; it must
   not be reused for access logs. A separate logging destination, its access

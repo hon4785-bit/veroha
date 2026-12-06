@@ -23,6 +23,9 @@ See the [deployment status](./docs/operations/day1-deployment-status.md) and
 DEV CloudWatch alarms exist but have no operator notification destination.
 Never commit credentials or production data.
 
+A separate [migration artifact](./backend/MIGRATION-ARTIFACT.md) has been
+tested locally; it is not approved or verified against DEV RDS.
+
 ## Launch checklist
 
 - [ ] Review and approve the scanned backend image and deployment controls.
