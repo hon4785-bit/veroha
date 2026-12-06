@@ -93,11 +93,10 @@ tasks. There is no configured operator notification or tested alert delivery.
 
 For an AWS-provided hostname without a custom domain, the default-off DEV-only
 API edge in [ADR 0004](../docs/architecture/adr/0004-dev-api-cloudfront-vpc-origin.md)
-is preparation, not a deployed or approved endpoint. It uses CloudFront HTTPS
-for viewers and an internal ALB over unencrypted private HTTP. Its AWS-managed
-security group creation and lookup must be verified before provisioning; the
-private HTTP legs require security review before sensitive traffic. The
-existing zero-task gate still applies.
+is historical preparation, not a deployed or approved endpoint. It uses
+unencrypted private HTTP and Terraform now rejects enabling it: the owner
+requires verified origin TLS even in DEV. The existing zero-task gate still
+applies.
 
 The proposed Route 53 structure, once a domain has been approved and
 registered, is:

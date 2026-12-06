@@ -25,9 +25,14 @@ variable "additional_tags" {
 }
 
 variable "enable_dev_api_cloudfront" {
-  description = "Prepare a DEV-only API CloudFront distribution and private HTTP VPC origin. OFF by default; not approved for sensitive traffic."
+  description = "Historical HTTP-origin experiment; activation is blocked pending a verified TLS design."
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.enable_dev_api_cloudfront
+    error_message = "The HTTP-origin CloudFront experiment cannot be enabled; verified origin TLS is required even in DEV."
+  }
 }
 
 variable "vpc_cidr" {

@@ -125,6 +125,17 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 
 ## AWS-provided endpoint request: 2026-12-06
 
+- The owner rejected HTTP origin traffic even for DEV. Terraform now rejects
+  enabling the historical HTTP-only CloudFront experiment. The default live
+  plan remains a no-op, ECS remains at zero, and no TLS API origin has been
+  provisioned or integration-tested.
+- The existing ALB is internet-facing and access logging is disabled. The
+  only VEROHA-named S3 bucket found is the Terraform state bucket; it must
+  not be reused for access logs. A separate logging destination, its access
+  policy, retention/privacy controls and cost require review. ECS Container
+  Insights is disabled, so task-count metrics are not available for a
+  desired-versus-running alarm. Existing target alarms do not detect an
+  empty target group; all alarms still lack notification actions.
 - Follow-up monitoring investigation: in the 14:35, 14:45 and 14:50
   +05:30 five-minute periods, ALB-generated 5xx sums and fixed-response
   counts matched at 1, 1 and 2 respectively. The listener deliberately
