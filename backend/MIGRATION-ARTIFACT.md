@@ -58,5 +58,35 @@ pending migrations; a wrong hostname and an untrusted CA were rejected. The
 test used temporary test CA trust, not the RDS trust path. The AMD64 image ID
 was `sha256:c57756f62c356768cf074f85421691cf6b3115700915dfddbff382fc5a947881`;
 its migration file hashes matched the repository. This local ID is not a
-registry digest, and the image has not been pushed, scanned, or tested
-against RDS. Repeat verification on the exact approved deployment artifact.
+registry digest. The single-manifest image built from the same cached
+configuration and filesystem layers was pushed to ECR as
+`migration-8f84003-20261206-amd64`, digest
+`sha256:2020ba2e4bae1f7d942bfd9d3f12ec5bcfafc95d0f495cdaf53c82d394924e00`.
+Its ECR Basic scan completed at 16:17:37 +05:30 with zero findings. It has
+not been tested against RDS; zero scan findings are not a security approval.
+Repeat verification on the exact approved deployment artifact.
+
+## DEV database readiness checklist
+
+- [ ] Confirm the AWS account, dedicated `veroha-dev-postgres` endpoint,
+  database name, intended port and schema, and inspect live migration history
+  and existing data through an approved private connection.
+- [ ] Verify the RDS regional CA chain and hostname from the intended task
+  environment. Require Prisma's `sslmode=require&sslaccept=strict` and test
+  wrong-host and untrusted-CA rejection without disabling verification.
+- [ ] Create and verify separate least-privilege migration and application
+  database roles and a dedicated application secret. Never use the RDS master
+  secret as the application secret.
+- [ ] Review exact Secrets Manager permissions and test retrieval without
+  exposing secret values. For ECS `secrets` injection, the **execution role**
+  retrieves the secret; grant the task role `GetSecretValue` only if reviewed
+  application code retrieves that specific secret itself.
+- [ ] Verify a recoverable, sufficiently recent DEV backup and rehearse
+  restoration; define the failure and recovery procedure.
+- [ ] Review all SQL and live data. The migrations contain no `DROP` or
+  `TRUNCATE`; catalog details takes an exclusive lock and requires an empty
+  products table. Foreign-key cascades affect future deletes. Obtain approval
+  for destructive or irreversible changes.
+- [ ] Review and test an isolated, one-time ECS task definition, immutable
+  scanned image, private networking, role permissions, log handling and exit
+  status. Run one serialized migration only after all gates and approvals.

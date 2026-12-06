@@ -132,11 +132,13 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 - A separate non-root migration image now packages Prisma 6.19.3 and all three
   migration files. Local ARM64 and emulated AMD64 images applied and rechecked
   the migrations against disposable PostgreSQL over strict TLS; wrong hostname
-  and untrusted CA were rejected. The migration runner also rejects mismatched
-  target host/database before starting Prisma. The local AMD64 image ID is
-  `sha256:c57756f62c356768cf074f85421691cf6b3115700915dfddbff382fc5a947881`;
-  it has not been pushed or scanned. This is not an ECS task or evidence of
-  live RDS TLS or migration status. See the
+  and untrusted   CA were rejected. The migration runner also rejects mismatched
+  target host/database before starting Prisma. The equivalent single-manifest
+  AMD64 image was pushed as `migration-8f84003-20261206-amd64`, digest
+  `sha256:2020ba2e4bae1f7d942bfd9d3f12ec5bcfafc95d0f495cdaf53c82d394924e00`;
+  ECR Basic scan completed with zero findings at 16:17:37 +05:30. This is not
+  an ECS task, deployment approval, or evidence of live RDS TLS or migration
+  status. See the
   [migration artifact instructions](../../backend/MIGRATION-ARTIFACT.md).
 - The existing ALB is internet-facing and access logging is disabled. The
   only VEROHA-named S3 bucket found is the Terraform state bucket; it must
