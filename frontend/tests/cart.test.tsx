@@ -53,6 +53,32 @@ test("rejects malformed or inconsistent cart responses and expired credentials",
   }
 });
 
+test("cart availability must be a recognized string, not a coercible value", async () => {
+  const original = globalThis.fetch;
+  const item = {
+    slug: "test", sku: "TEST", name: "Test", quantity: 1,
+    unitPricePaise: 100, lineSubtotalPaise: 100,
+  };
+  try {
+    for (const availability of ["available", "inactive", "insufficient_stock"]) {
+      const cart = {
+        items: [{ ...item, availability }], subtotalPaise: 100, discountPaise: 0,
+        merchandiseTotalPaise: 100, allItemsAvailable: availability === "available",
+      };
+      globalThis.fetch = async () => Response.json(cart);
+      assert.deepEqual(await fetchCart("https://api.example.test", token), cart);
+
+      globalThis.fetch = async () => Response.json({
+        ...cart, items: [{ ...item, availability: [availability] }], allItemsAvailable: false,
+      });
+      await assert.rejects(fetchCart("https://api.example.test", token),
+        (error) => error instanceof CartError && error.kind === "unavailable");
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("expired saved carts are cleared and storage errors are surfaced", () => {
   let value: string | null = JSON.stringify({ token, expiresAt: "2020-01-01T00:00:00.000Z" });
   const storage: Storage = {

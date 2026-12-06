@@ -17,7 +17,8 @@ The v1 architecture intentionally defers API Gateway, a separate CloudFront dist
 The [Amplify marketing site](https://main.d3i8hh32hc6gck.amplifyapp.com/)
 is live. The DEV backend foundation and private database are provisioned, but
 the ECS service is stopped and no live catalog or cart API is connected.
-Authentication, checkout, payments and admin workflows are not implemented.
+A Cognito access-token verification foundation exists, but customer login/OTP,
+checkout, payments and admin workflows are not implemented.
 See the [deployment status](./docs/operations/day1-deployment-status.md) and
 [security review](./SECURITY-REVIEW.md) for verified evidence and blockers.
 DEV CloudWatch alarms exist but have no operator notification destination.

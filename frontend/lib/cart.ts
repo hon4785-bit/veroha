@@ -56,7 +56,8 @@ function snapshot(value: unknown): value is CartSnapshot {
         typeof item.name !== "string" || !integer(item.quantity) || item.quantity < 1 || item.quantity > 99 ||
         !integer(item.unitPricePaise) || !integer(item.lineSubtotalPaise) ||
         BigInt(item.unitPricePaise) * BigInt(item.quantity) !== BigInt(item.lineSubtotalPaise) ||
-        !["available", "inactive", "insufficient_stock"].includes(String(item.availability))) return false;
+        typeof item.availability !== "string" ||
+        !["available", "inactive", "insufficient_stock"].includes(item.availability)) return false;
     slugs.add(item.slug);
     total += item.lineSubtotalPaise;
     if (!Number.isSafeInteger(total)) return false;

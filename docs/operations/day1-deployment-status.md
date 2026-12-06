@@ -5,6 +5,63 @@ below for checks performed on 2026-12-05 and 2026-12-06.
 **Scope:** Public marketing landing page, local catalog-to-cart verification,
 and the applied DEV backend foundation. No live ecommerce API is deployed.
 
+## Verification and TLS preparation: 2026-12-06
+
+- The existing Amplify `main` URL returned HTTP 200. The VEROHA DEV ECS service
+  was active with desired/running/pending counts of 0/0/0. The dedicated,
+  tagged `veroha-dev-postgres` remained private, available and protected
+  against deletion. The separate `app-prod-pg` was not connected to or changed.
+- The existing ALB retains its HTTP listener and has no registered backend
+  targets; no customer API should be sent through it. An automated DEV RDS
+  snapshot was listed as available, but restoration has not been tested.
+- Using the existing authenticated root session, an AWS-backed DEV Terraform
+  plan reported no changes. This plan covers the existing DEV root, not an
+  unprovisioned private TLS API edge. No Terraform apply or deployment occurred.
+  Root usage is an owner-authorized delivery exception, not the intended
+  steady-state deployment identity.
+- The backend now supports a separately configured TLS listener with a
+  certificate and key supplied as files; local tests exercised a trusted
+  certificate, wrong hostname and untrusted certificate. The NLB/Lambda path,
+  certificate issuance, delivery and rotation are not deployed or verified.
+- A private API Lambda proxy is prepared and locally tested, including
+  rejection of expired certificates. No candidate NLB/ECS/API Terraform or
+  certificate-distribution implementation is present; the DEV no-op plan is
+  not a plan for that architecture.
+- A Cognito access-token verifier and guard have local tests but protect no
+  application routes. Customer OTP, signup, login and account flows are not
+  implemented or deployed.
+- The previous runtime and migration ECR images have completed Basic scans
+  reporting no findings. They predate these backend changes and therefore do
+  not establish the scan status of a newly built image.
+- A new Docker image build was not attempted: the shared host reported only
+  approximately 1.2 GiB available. Existing Docker resources were not pruned.
+
+### Illustrative private API edge recurring cost
+
+Mumbai public on-demand price catalog results, 730 hours/month, two x86
+Fargate tasks at 0.25 vCPU and 0.5 GiB each, one NLB averaging one NLCU,
+500,000 REST API requests and Lambda invocations, 256 MiB and 200 ms per
+invocation, five short-lived certificate issuances, and two secrets:
+
+| Incremental component | Approximate USD/month |
+|---|---:|
+| One short-lived AWS Private CA and five certificates | 50.29 |
+| Internal NLB and one NLCU | 21.83 |
+| Two Fargate tasks | 18.93 |
+| REST API and Lambda | 2.27 |
+| Two Secrets Manager secrets | 0.80 |
+| **Illustrative incremental subtotal** | **94.12** |
+
+With one general-purpose CA instead, the corresponding subtotal is about
+USD 447.58. These estimates exclude data transfer, WAF, logs and alarms,
+Secrets Manager API calls, additional issuance, tax and other usage; they are
+not a spending cap or production capacity estimate. Existing infrastructure
+costs are additional. For example, the current single NAT gateway costs about
+USD 40.88/month before data processing, and the DEV RDS instance plus 20 GiB
+gp3 storage about USD 17.95/month before backups and other charges. Free tiers
+and trials are not assumed. Recalculate before approval using current usage
+and the final architecture.
+
 ## Status
 
 | Component | Status | Verified details |

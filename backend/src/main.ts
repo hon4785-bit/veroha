@@ -5,10 +5,15 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { JsonLogger } from './common/json-logger';
 import { Environment } from './config/environment';
+import { serverTlsOptions } from './config/server-tls';
 
 async function bootstrap(): Promise<void> {
   const logger = new JsonLogger();
-  const app = await NestFactory.create(AppModule, { logger, abortOnError: false });
+  const app = await NestFactory.create(AppModule, {
+    logger,
+    abortOnError: false,
+    httpsOptions: serverTlsOptions(process.env),
+  });
   app.enableShutdownHooks();
   const config = app.get(ConfigService<Environment, true>);
   configureApp(

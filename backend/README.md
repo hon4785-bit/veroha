@@ -35,6 +35,16 @@ the strict URL and install the approved CA. The production runtime image does
 not include the Prisma CLI.
 `PORT` defaults to 3000 and the server listens on all interfaces.
 
+For a TLS-enabled task, set `TLS_REQUIRED=true` and provide `TLS_CERT_FILE` and
+`TLS_KEY_FILE` as absolute paths to the certificate chain and private key in
+files readable by the non-root process. TLS 1.2 or newer is required. Missing,
+invalid or mismatched material fails startup without falling back to HTTP.
+The existing HTTP listener remains unchanged when no TLS settings are supplied;
+do not use that mode for private-origin traffic. Provision and rotate the files
+securely outside the image and Terraform state; restart or replace tasks after
+rotation. The NLB/Lambda path and certificate delivery are not yet deployed or
+verified.
+
 The DEV ECS task receives non-secret `DATABASE_HOST` and `DATABASE_NAME`
 values and constructs a credential-free URL with Prisma's strict TLS
 parameters. The pinned regional RDS CA bundle is in the image's system trust
@@ -73,6 +83,39 @@ here. It uses Alpine's Node 22 package and system OpenSSL and zlib libraries;
 the base digest and Node package version are pinned, while OS package updates
 are resolved at build time. Rebuild and scan before considering deployment.
 See the [security review](../SECURITY-REVIEW.md) for unresolved release gates.
+
+## Customer authentication foundation
+
+The customer auth module is an opt-in building block; no existing route uses
+it, and it does not implement OTP delivery, login, signup, customer accounts,
+or an authenticated cart. Existing catalog and guest-cart behavior is unchanged.
+Set both `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` to the intended customer
+user pool and app client, or leave both blank. Partial or malformed configuration
+fails startup. When both are absent, attempted use fails closed with 503.
+These identifiers are not credentials; do not put secrets in these settings.
+
+The exported `CustomerAuthGuard` is for explicitly protected customer endpoints
+in a module importing `CustomerAuthModule`. It accepts a bearer **access token**,
+verifies its RS256 signature against Cognito JWKS, the exact regional issuer
+`https://cognito-idp.<region>.amazonaws.com/<pool-id>`, `client_id`, `token_use`,
+required expiry and subject, and any `nbf`. ID tokens are rejected. Only the
+verified issuer and subject are attached as `request.customer`; use their pair
+as the identity namespace. The library fetches and caches public keys, including
+refresh on an unknown key; runtime networking must permit HTTPS to that exact
+Cognito issuer. JWT and JWKS failures fail closed; key-fetch/service failures
+return a safe 503 and invalid tokens a safe 401. No tokens or claim contents are
+logged. Global-format Cognito issuers are not accepted by this foundation.
+
+`client_id` is the app-client check for Cognito access tokens, not authorization
+to perform every operation. This foundation does not enforce OAuth scopes,
+resource-bound `aud`, revocation, account status, or user/resource ownership.
+Before adding a protected endpoint, define and enforce its scope, audience (if
+resource-bound tokens are used), authorization and ownership policy at the
+endpoint and service boundaries; set appropriate no-store and CORS policy.
+JWT verification alone does not immediately revoke an issued token; decide
+token lifetimes and revocation/session controls before launch. The pool, app
+client, OTP/SMS design, distributed abuse protection, and deployment remain
+separate decisions and have not been provisioned or verified here.
 
 ## Catalog identifiers
 

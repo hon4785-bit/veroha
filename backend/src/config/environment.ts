@@ -1,9 +1,31 @@
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
+
 export interface Environment {
   NODE_ENV: 'development' | 'test' | 'production';
   PORT: number;
   DATABASE_URL: string;
   CART_CORS_ORIGINS: string[];
   ENABLE_GUEST_CART: boolean;
+  COGNITO_USER_POOL_ID?: string;
+  COGNITO_CLIENT_ID?: string;
+}
+
+function cognitoConfiguration(input: Record<string, unknown>): {
+  COGNITO_USER_POOL_ID?: string; COGNITO_CLIENT_ID?: string;
+} {
+  const pool = input.COGNITO_USER_POOL_ID;
+  const client = input.COGNITO_CLIENT_ID;
+  if ((pool === undefined || pool === '') && (client === undefined || client === '')) return {};
+  if (typeof pool !== 'string' || typeof client !== 'string' ||
+      !/^[A-Za-z0-9]{1,128}$/.test(client)) {
+    throw new Error('Invalid Cognito customer authentication configuration');
+  }
+  try {
+    CognitoJwtVerifier.parseUserPoolId(pool);
+  } catch {
+    throw new Error('Invalid Cognito customer authentication configuration');
+  }
+  return { COGNITO_USER_POOL_ID: pool, COGNITO_CLIENT_ID: client };
 }
 
 function cartOrigins(value: unknown, nodeEnv: string): string[] {
@@ -79,6 +101,7 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
     DATABASE_URL: databaseUrl,
     CART_CORS_ORIGINS: cartOrigins(input.CART_CORS_ORIGINS, nodeEnv),
     ENABLE_GUEST_CART: cartFlag === 'true',
+    ...cognitoConfiguration(input),
   };
 }
 
