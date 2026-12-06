@@ -39,6 +39,11 @@ The backend is a single modular monolith behind an ALB. API Gateway would add an
 ## 4. Why no separate CloudFront
 Amplify Hosting provides managed CDN capabilities for the frontend. A second CloudFront distribution would duplicate the edge/CDN layer. Revisit only for a concrete requirement not satisfied by Amplify.
 
+For the later request for an AWS-provided API hostname without a custom domain,
+see the [DEV API edge assessment](../../docs/architecture/adr/0004-dev-api-cloudfront-vpc-origin.md).
+It compares API Gateway, CloudFront VPC origins and a direct ALB; none is
+approved or verified as an end-to-end TLS solution for customer traffic.
+
 ## 5. Why no Redis initially
 50,000 monthly visits does not by itself prove a Redis requirement. Start with PostgreSQL, application caching where safe, Amplify/CDN caching and ECS scaling. Add Valkey/Redis only after profiling demonstrates a hot-read/session/rate-limit/cache requirement.
 

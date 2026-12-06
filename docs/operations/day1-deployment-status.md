@@ -161,6 +161,12 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   AWS-managed security group creation and lookup remain unverified. See
   [ADR 0004](../architecture/adr/0004-dev-api-cloudfront-vpc-origin.md).
   A later custom domain would require certificate and DNS approval.
+- A comparison in ADR 0004 also evaluates API Gateway HTTP API with VPC Link.
+  Its viewer hostname provides HTTPS, but the private integration defaults
+  to HTTP; verified HTTPS requires a matching origin certificate. Neither
+  candidate currently verifies TLS on all origin hops. An ALB HTTPS target
+  group encrypts traffic to tasks but does not validate their certificates.
+  No API Gateway or CloudFront edge was provisioned.
 - The candidate digest remains
   `sha256:dc8c2958c7072cf37af0a92b2a89b5e829dd3cecdbec9d04c9f8806270a3a027`;
   ECR Basic scan completed with no findings, and an independent automated
