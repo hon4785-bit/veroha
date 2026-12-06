@@ -69,6 +69,28 @@ is not deployment evidence; verify actual AWS state after each apply.
 - UAT and production tfvars files are reserved examples only; this Terraform
   root rejects those environments and must not be used to provision them.
 
+## Domain and HTTPS preparation
+
+The proposed Route 53 structure, once a domain has been approved and
+registered, is:
+
+| Hostname | Intended destination |
+| --- | --- |
+| `www.<approved-domain>` | Amplify storefront and its managed TLS |
+| `<approved-domain>` | HTTPS redirect to `www.<approved-domain>` |
+| `api.<approved-domain>` | API ALB and its regional ACM certificate |
+| `admin.<approved-domain>` | Reserved for a future admin portal |
+
+Confirm ownership, registration and ongoing cost before purchase. Obtain a
+DNS-validated ACM certificate in `ap-south-1` that covers the API hostname,
+then verify its issued status and hostname coverage before configuring the
+conditional HTTPS listener and HTTP redirect. Verify the storefront apex
+redirect over HTTPS separately; the API certificate does not cover it unless
+explicitly included. Amplify manages its own custom-domain TLS. Do not create
+or change hosted zones, validation records, application records or nameservers
+without approval. No domain, certificate or DNS configuration is implied by
+this plan.
+
 ## Validate locally
 
 Install Terraform 1.10.5 (the CI version) and have network access to the

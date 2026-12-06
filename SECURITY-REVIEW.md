@@ -114,6 +114,17 @@ runtime must independently enforce strict parameters and the correct CA.
 
 ## Validation and release gates
 
+- An independent automated review on 2026-12-06 verified the ECR digest and
+  completed Basic scan and reported no additional vulnerabilities in the
+  reviewed image configuration and dependency override. It independently
+  inspected the matching AMD64 image: Alpine 3.22.8, Node 22.23.5, OpenSSL
+  3.5.10 and zlib 1.4; Node and Prisma use system SSL libraries, and the
+  three installed RDS roots matched the pinned bundle. The image runs as
+  `node` and exposes TCP 3000. It noted the missing build attestation and that
+  the ECS task does not use a read-only root filesystem. Its full Jest run
+  failed due to a local Prisma architecture mismatch; a separate run using
+  native ARM64 Node 22.23.3 passed 97 tests with seven skipped. This review
+  is not security-owner release approval.
 - The AMD64 build and local `/health` smoke test passed. The endpoint is
   liveness only; it does not verify PostgreSQL.
 - All three migrations and the catalog and cart PostgreSQL integration suites

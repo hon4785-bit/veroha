@@ -14,7 +14,7 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Amplify landing page | DEPLOYED | <https://main.d3i8hh32hc6gck.amplifyapp.com/>; HTTPS homepage and logo returned HTTP 200 |
 | Amplify DEV branch | PROVISIONED AND VERIFIED | <https://dev.d3i8hh32hc6gck.amplifyapp.com/>; Terraform-managed branch, manual deployment job `1` succeeded |
 | Amplify source automation | BLOCKED | Manual ZIP deployment; GitHub auto-build is disabled |
-| Amplify custom domain / Route 53 | NOT REQUIRED | No custom domain or hosted zone configured |
+| Amplify custom domain / Route 53 | NOT CONFIGURED | No approved custom domain or hosted zone configured |
 | Terraform dev state | PROVISIONED | S3 bucket `veroha-tfstate-807128273165-ap-south-1`, key `veroha/dev/terraform.tfstate` |
 | Terraform DEV backend foundation | PROVISIONED AND VERIFIED | Isolated VPC, NAT, ECR, ECS cluster/service, ALB, alarms and dedicated RDS are Terraform-managed; latest no-op plan: 0 changes |
 | Dedicated VEROHA RDS | PROVISIONED AND VERIFIED | `veroha-dev-postgres`, PostgreSQL 18.3, private, encrypted, deletion-protected; no application role, migrations or catalog data |
@@ -122,6 +122,27 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   change was made during this cycle.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
+
+## Domain and deployment prerequisites: 2026-12-06
+
+- The authenticated Route 53 Domains availability checks returned `DONT_KNOW`
+  for `veroha.com`, `veroha.in`, `veroha.co`, `veroha.shop`, `veroha.store`,
+  `verohafragrances.com`, `verohaparfums.com` and `veroha-parfums.com`.
+  Registry RDAP confirms [`veroha.com`](https://rdap.verisign.com/com/v1/domain/veroha.com)
+  and [`veroha.in`](https://rdap.nixiregistry.in/rdap/domain/veroha.in)
+  are registered.
+  RDAP 404 responses for `.store`, `.shop` and the three `.com` alternatives
+  do not prove availability or exclude registry reservation or premium pricing.
+- Route 53 Domains `ListPrices` returned standard registration and renewal
+  prices per year of USD 16 for `.com`, USD 8 for `.in`, USD 38 for `.co`,
+  USD 43 for `.shop` and USD 42 for `.store`. Actual availability, premium
+  pricing, taxes and other charges require confirmation before purchase.
+  Hosted zones are billed separately. No domain was purchased and no DNS
+  records or nameservers were changed.
+- The applied ECS task definition still uses the bootstrap image and has no
+  application secret. No ACM certificate, ALB HTTPS listener, target or API
+  task exists. The private DEV database has no discovered application secret;
+  its role, live connectivity, TLS and migration state remain unverified.
 
 ## TLS and dependency validation: 2026-12-06
 
