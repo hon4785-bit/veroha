@@ -22,6 +22,7 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Backend image in ECR | PROVISIONED AND VERIFIED / DEPLOYMENT BLOCKED | `dev-e72917d-amd64`, `linux/amd64`, digest `sha256:16e7025a602b289160c42986d2e9e64c9579ae47c66fe0943bf231438fe2eb04`; scan completed with 6 HIGH, 9 MEDIUM, and 5 LOW findings |
 | Candidate backend image in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-candidate-20261206-amd64`, `linux/amd64`, digest `sha256:564f8f95c17848d5749c892961667f5b95de1e6ca775a6844c73d241a989d352`; scan completed with 4 HIGH and 2 MEDIUM findings |
 | Hardened backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-hardening-20261206-amd64`, `linux/amd64`, digest `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`; scan completed with 4 HIGH and 2 MEDIUM findings |
+| System-linked backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-systemnode-20261206-amd64`, `linux/amd64`, digest `sha256:0b1764b071899f123ba006a3fa09fec092689ff8488fece44fc4649499a4b44e`; ECR Basic scan completed with no findings, subject to independent review |
 | ALB backend endpoint | BLOCKED | No ACM certificate or DNS; `backend_endpoint` is null. HTTP returns 503 for `/health` and catalog paths because there are no tasks |
 | Product catalog | IMPLEMENTED LOCALLY / NOT DEPLOYED | Product API and migrations tested against disposable PostgreSQL; synthetic data only |
 | Guest cart | IMPLEMENTED LOCALLY / NOT DEPLOYED | Desktop and mobile real-browser flows passed against the local API and disposable PostgreSQL; AWS cart remains disabled |
@@ -119,6 +120,27 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   change was made during this cycle.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
+
+## System-linked Node image candidate: 2026-12-06
+
+- The final candidate uses Alpine 3.22 and Alpine's Node 22.23.5 package,
+  dynamically linked to system OpenSSL 3.5.10 and zlib 1.4. Debian util-linux,
+  dpkg and glibc are absent. BusyBox mount, umount and nsenter are non-setuid.
+  The Dockerfile pins the Alpine base digest and Node package version; other
+  APK versions can change between builds.
+- AMD64 image `dev-security-systemnode-20261206-amd64` was pushed with digest
+  `sha256:0b1764b071899f123ba006a3fa09fec092689ff8488fece44fc4649499a4b44e`.
+  The ECR Basic scan completed at 12:21:40 +05:30 with no findings. A prior
+  official Node Alpine candidate also scanned clear but bundled older OpenSSL
+  and zlib; it is not the final candidate and is not approved for deployment.
+- The final candidate passed local liveness and fresh disposable PostgreSQL
+  16 migration, Prisma write, catalog read, price-constraint and synthetic
+  guest-cart tests. These did not test RDS, database TLS or deployed
+  credentials. The production guest-cart gate remains unchanged.
+- The [security review](../../SECURITY-REVIEW.md) documents the prior findings,
+  the bundled-library investigation, and remaining verification and release
+  gates. An empty scanner result is not security approval. No backend
+  deployment or ECS scale-up was performed.
 
 ## Hardened image candidate: 2026-12-06
 

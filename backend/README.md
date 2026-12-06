@@ -49,7 +49,10 @@ sanitized fields as operational needs become clear.
 The Dockerfile builds a non-root ECS-compatible image, with no automatic
 migration or database connection during build. Run container/image scanning and
 deployment verification in the deployment pipeline; these are not configured
-here.
+here. It uses Alpine's Node 22 package and system OpenSSL and zlib libraries;
+the base digest and Node package version are pinned, while OS package updates
+are resolved at build time. Rebuild and scan before considering deployment.
+See the [security review](../SECURITY-REVIEW.md) for unresolved release gates.
 
 ## Catalog identifiers
 
