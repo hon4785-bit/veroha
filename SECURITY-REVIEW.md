@@ -4,12 +4,14 @@
 
 ## Candidate
 
-The AMD64 image `dev-security-systemnode-20261206-amd64` has digest
-`sha256:0b1764b071899f123ba006a3fa09fec092689ff8488fece44fc4649499a4b44e`.
-ECR Basic scanning completed at 12:21:40 +05:30 and reported no findings.
+The AMD64 image `dev-security-minimatch-scan-20261206-amd64` has digest
+`sha256:b9da871b1fbd2c00526f20cb4cdd575d15bde68e31d645b011706666f644f01f`.
+ECR Basic scanning completed at 12:44:09 +05:30 and reported no findings.
 This is not a comprehensive vulnerability assessment or a deployment
-approval. The image was built from uncommitted changes using a Dockerfile that
-matches the current repository Dockerfile.
+approval. The image was built from the current Dockerfile and dependency lock.
+The separate OCI index `dev-security-minimatch-20261206-amd64` contains the
+same AMD64 manifest and build attestation, but ECR Basic cannot scan the index.
+The platform-only tag does not contain the attestation.
 
 The candidate uses Alpine 3.22 with Alpine's Node 22.23.5 package, rather
 than Debian Trixie or the official Node Alpine image. The base image digest
@@ -61,19 +63,30 @@ those two findings. The Prisma engine also resolves `libssl.so.3` and
 dependencies, including the Prisma engine, still require independent
 security assessment; an empty ECR scan alone cannot close that review.
 
+## Development-dependency findings
+
+The earlier full backend audit reported 17 affected development-dependency
+packages through `minimatch` advisories
+[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249),
+[GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+and [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+Affected `minimatch` instances were updated to 11.0.10. The `test-exclude`
+override crosses its declared major-version range because no compatible
+patched version was identified; Jest coverage and representative include and
+exclude checks passed. Revisit this override when upstream supports a patched
+version. The full and production-only backend audits now report zero findings.
+
 ## Validation and release gates
 
 - The AMD64 build and local `/health` smoke test passed. The endpoint is
   liveness only; it does not verify PostgreSQL.
-- On isolated disposable PostgreSQL 16, all three migrations applied; Prisma
-  write, catalog read, price-constraint and guest-cart tests passed using
-  synthetic data. This did not test RDS, TLS or deployed credentials.
-- Production npm dependencies reported zero audit findings during the
-  build; 17 moderate affected development-dependency packages were reported
-  before dev dependencies were pruned. A full backend `npm audit` identified
-  transitive `minimatch` advisories through the Jest dependency tree; the
-  17 count is not 17 independent CVEs.
-  Review and remediate the development dependencies separately.
+- The previous system-linked candidate passed all three migrations and Prisma
+  write, catalog read, price-constraint and guest-cart tests on isolated
+  disposable PostgreSQL 16 using synthetic data. The new candidate's database
+  integration was not retested; neither test covered RDS, TLS or deployed
+  credentials.
+- Backend lint, typecheck and Jest with coverage passed (96 passed, 7 skipped).
+  Representative `test-exclude` include/exclude checks also passed.
 - ECS remains gated at zero. A security owner must review the candidate and
   its complete dependency inventory before release.
 - Separately verify the dedicated DEV database role, secret, RDS CA/TLS,

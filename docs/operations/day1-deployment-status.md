@@ -23,6 +23,7 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Candidate backend image in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-candidate-20261206-amd64`, `linux/amd64`, digest `sha256:564f8f95c17848d5749c892961667f5b95de1e6ca775a6844c73d241a989d352`; scan completed with 4 HIGH and 2 MEDIUM findings |
 | Hardened backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-hardening-20261206-amd64`, `linux/amd64`, digest `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`; scan completed with 4 HIGH and 2 MEDIUM findings |
 | System-linked backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-systemnode-20261206-amd64`, `linux/amd64`, digest `sha256:0b1764b071899f123ba006a3fa09fec092689ff8488fece44fc4649499a4b44e`; ECR Basic scan completed with no findings, subject to independent review |
+| Updated backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-minimatch-scan-20261206-amd64`, `linux/amd64`, digest `sha256:b9da871b1fbd2c00526f20cb4cdd575d15bde68e31d645b011706666f644f01f`; ECR Basic scan completed with no findings, subject to independent review |
 | ALB backend endpoint | BLOCKED | No ACM certificate or DNS; `backend_endpoint` is null. HTTP returns 503 for `/health` and catalog paths because there are no tasks |
 | Product catalog | IMPLEMENTED LOCALLY / NOT DEPLOYED | Product API and migrations tested against disposable PostgreSQL; synthetic data only |
 | Guest cart | IMPLEMENTED LOCALLY / NOT DEPLOYED | Desktop and mobile real-browser flows passed against the local API and disposable PostgreSQL; AWS cart remains disabled |
@@ -120,6 +121,24 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   change was made during this cycle.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
+
+## Development-dependency remediation: 2026-12-06
+
+- Updated affected development-only `minimatch` instances to 11.0.10; both
+  full and production-only backend npm audits report zero findings. The
+  `test-exclude` override crosses its declared major-version range, so it
+  needs monitoring for an upstream compatible fix. Backend lint, typecheck,
+  Jest coverage (96 passed, 7 skipped), and representative coverage
+  include/exclude checks passed.
+- Built and pushed AMD64 manifest `dev-security-minimatch-scan-20261206-amd64`
+  with digest `sha256:b9da871b1fbd2c00526f20cb4cdd575d15bde68e31d645b011706666f644f01f`.
+  ECR Basic scanning completed at 12:44:09 +05:30 with no findings. The
+  platform-only tag excludes the build attestation; the separate OCI index
+  `dev-security-minimatch-20261206-amd64` includes it, but ECR Basic cannot
+  scan the index. The new image passed local liveness; database integration
+  was not retested for this build.
+- Deployment remains blocked by independent security review, database
+  credentials/TLS and HTTPS prerequisites. ECS remains at zero.
 
 ## System-linked Node image candidate: 2026-12-06
 
