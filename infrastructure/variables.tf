@@ -24,6 +24,44 @@ variable "additional_tags" {
   default     = {}
 }
 
+variable "enable_alb_access_logs" {
+  description = "Create a private, 30-day-retention S3 bucket and enable DEV ALB access logs. ALB logs may contain request paths and query strings."
+  type        = bool
+  default     = false
+}
+
+variable "enable_ecs_task_monitoring" {
+  description = "Enable ECS Container Insights and a running-task alarm when Terraform desired_count is positive. Container Insights may incur additional charges."
+  type        = bool
+  default     = false
+}
+
+variable "enable_alarm_notifications" {
+  description = "Attach existing SNS topic actions to CloudWatch alarms. Does not create a topic or subscribe recipients."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_alarm_notifications || var.alarm_notification_topic_arn != null
+    error_message = "Set an existing alarm_notification_topic_arn before enabling alarm notifications."
+  }
+}
+
+variable "alarm_notification_topic_arn" {
+  description = "Existing SNS topic ARN in ap-south-1 and this account; required only when alarm notifications are enabled."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = var.alarm_notification_topic_arn == null ? true : can(regex(
+      "^arn:aws:sns:ap-south-1:${var.aws_account_id}:[A-Za-z0-9_-]{1,256}$",
+      var.alarm_notification_topic_arn
+    ))
+    error_message = "alarm_notification_topic_arn must identify an SNS topic in ap-south-1 and the target account."
+  }
+}
+
 variable "enable_dev_api_cloudfront" {
   description = "Historical HTTP-origin experiment; activation is blocked pending a verified TLS design."
   type        = bool

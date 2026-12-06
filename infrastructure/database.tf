@@ -61,6 +61,7 @@ resource "aws_cloudwatch_metric_alarm" "database_cpu" {
   threshold           = 80
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     DBInstanceIdentifier = aws_db_instance.postgres.id
@@ -78,6 +79,7 @@ resource "aws_cloudwatch_metric_alarm" "database_storage" {
   threshold           = 5368709120
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     DBInstanceIdentifier = aws_db_instance.postgres.id

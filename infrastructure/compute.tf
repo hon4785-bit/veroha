@@ -1,5 +1,6 @@
 locals {
-  backend_health_paths = ["/health"]
+  backend_health_paths       = ["/health"]
+  alarm_notification_actions = var.enable_alarm_notifications ? [var.alarm_notification_topic_arn] : []
   backend_environment = [
     { name = "NODE_ENV", value = "production" },
     { name = "PORT", value = "3000" },
@@ -170,6 +171,14 @@ resource "aws_iam_role_policy" "catalog_secret" {
 resource "aws_ecs_cluster" "backend" {
   name = "${local.name_prefix}-backend"
 
+  dynamic "setting" {
+    for_each = var.enable_ecs_task_monitoring ? [1] : []
+    content {
+      name  = "containerInsights"
+      value = "enabled"
+    }
+  }
+
   tags = {
     Name = "${local.name_prefix}-backend"
   }
@@ -240,9 +249,119 @@ resource "aws_lb" "backend" {
   subnets            = [for subnet in aws_subnet.public : subnet.id]
   idle_timeout       = 60
 
+  dynamic "access_logs" {
+    for_each = var.enable_alb_access_logs ? [1] : []
+    content {
+      bucket  = aws_s3_bucket.alb_access_logs[0].bucket
+      prefix  = "alb-access"
+      enabled = true
+    }
+  }
+
   tags = {
     Name = "${local.name_prefix}-api"
   }
+
+  depends_on = [aws_s3_bucket_policy.alb_access_logs]
+}
+
+resource "aws_s3_bucket" "alb_access_logs" {
+  count         = var.enable_alb_access_logs ? 1 : 0
+  bucket        = "veroha-${var.environment}-alb-access-${var.aws_account_id}-ap-south-1"
+  force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  tags = {
+    Name      = "${local.name_prefix}-alb-access-logs"
+    DataClass = "restricted"
+    Retention = "30-days"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "alb_access_logs" {
+  count                   = var.enable_alb_access_logs ? 1 : 0
+  bucket                  = aws_s3_bucket.alb_access_logs[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "alb_access_logs" {
+  count  = var.enable_alb_access_logs ? 1 : 0
+  bucket = aws_s3_bucket.alb_access_logs[0].id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "alb_access_logs" {
+  count  = var.enable_alb_access_logs ? 1 : 0
+  bucket = aws_s3_bucket.alb_access_logs[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "alb_access_logs" {
+  count  = var.enable_alb_access_logs ? 1 : 0
+  bucket = aws_s3_bucket.alb_access_logs[0].id
+
+  rule {
+    id     = "expire-alb-access-logs-after-30-days"
+    status = "Enabled"
+
+    filter {
+      prefix = "alb-access/"
+    }
+
+    expiration {
+      days = 30
+    }
+  }
+}
+
+data "aws_iam_policy_document" "alb_access_logs" {
+  count = var.enable_alb_access_logs ? 1 : 0
+
+  statement {
+    sid     = "AllowELBLogDeliveryForTargetAccount"
+    effect  = "Allow"
+    actions = ["s3:PutObject"]
+
+    resources = [
+      "${aws_s3_bucket.alb_access_logs[0].arn}/alb-access/AWSLogs/${var.aws_account_id}/*"
+    ]
+
+    principals {
+      type        = "Service"
+      identifiers = ["logdelivery.elasticloadbalancing.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:elasticloadbalancing:ap-south-1:${var.aws_account_id}:loadbalancer/app/${local.name_prefix}-api/*"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "alb_access_logs" {
+  count  = var.enable_alb_access_logs ? 1 : 0
+  bucket = aws_s3_bucket.alb_access_logs[0].id
+  policy = data.aws_iam_policy_document.alb_access_logs[0].json
+
+  depends_on = [
+    aws_s3_bucket_public_access_block.alb_access_logs,
+    aws_s3_bucket_ownership_controls.alb_access_logs,
+  ]
 }
 
 resource "aws_lb_target_group" "backend" {
@@ -405,6 +524,7 @@ resource "aws_cloudwatch_metric_alarm" "service_cpu" {
   threshold           = 80
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     ClusterName = aws_ecs_cluster.backend.name
@@ -423,6 +543,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     LoadBalancer = aws_lb.backend.arn_suffix
@@ -440,6 +561,7 @@ resource "aws_cloudwatch_metric_alarm" "target_5xx" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     LoadBalancer = aws_lb.backend.arn_suffix
@@ -458,9 +580,34 @@ resource "aws_cloudwatch_metric_alarm" "unhealthy_targets" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_notification_actions
 
   dimensions = {
     LoadBalancer = aws_lb.backend.arn_suffix
     TargetGroup  = aws_lb_target_group.backend.arn_suffix
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "ecs_running_below_desired" {
+  # Use Terraform's desired_count as the gate. If intentional desired zero
+  # suppressed Container Insights service metrics, no alarm resource exists.
+  count = var.enable_ecs_task_monitoring && var.desired_count > 0 ? 1 : 0
+
+  alarm_name          = "${local.name_prefix}-backend-running-below-desired"
+  alarm_description   = "ECS RunningTaskCount is below one or missing for 10 minutes while Terraform desired_count is greater than zero."
+  namespace           = "ECS/ContainerInsights"
+  metric_name         = "RunningTaskCount"
+  statistic           = "Minimum"
+  period              = 300
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
+  treat_missing_data  = "breaching"
+  alarm_actions       = local.alarm_notification_actions
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.backend.name
+    ServiceName = aws_ecs_service.backend.name
   }
 }

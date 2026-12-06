@@ -53,8 +53,9 @@ No DEV or production migration is authorized by building this image.
 ## Local verification: 2026-12-06
 
 The local ARM64 image and emulated AMD64 image both applied all three
-migrations to disposable PostgreSQL over strict TLS. A second run found no
-pending migrations; a wrong hostname and an untrusted CA were rejected. The
+migrations to disposable PostgreSQL 16 over strict TLS; the patch version was
+not recorded. A second run found no pending migrations; a wrong hostname and
+an untrusted CA were rejected. The
 test used temporary test CA trust, not the RDS trust path. The AMD64 image ID
 was `sha256:c57756f62c356768cf074f85421691cf6b3115700915dfddbff382fc5a947881`;
 its migration file hashes matched the repository. This local ID is not a
@@ -82,7 +83,8 @@ Repeat verification on the exact approved deployment artifact.
   retrieves the secret; grant the task role `GetSecretValue` only if reviewed
   application code retrieves that specific secret itself.
 - [ ] Verify a recoverable, sufficiently recent DEV backup and rehearse
-  restoration; define the failure and recovery procedure.
+  restoration; define the failure and recovery procedure. Rehearse migrations
+  and recovery against disposable PostgreSQL 18 before targeting DEV RDS 18.
 - [ ] Review all SQL and live data. The migrations contain no `DROP` or
   `TRUNCATE`; catalog details takes an exclusive lock and requires an empty
   products table. Foreign-key cascades affect future deletes. Obtain approval

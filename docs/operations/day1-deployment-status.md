@@ -125,6 +125,18 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 
 ## AWS-provided endpoint request: 2026-12-06
 
+- A further [TLS options assessment](../architecture/aws-endpoint-origin-tls-assessment.md)
+  identifies VPC Lattice's AWS-managed service hostname as a candidate for
+  verified proxy-to-private-service TLS without a custom domain or private CA.
+  Its target connections and ALB target connections do not validate target
+  certificates. The composition is not deployed or integration-tested.
+- Default-off monitoring preparation passed Terraform validation and 11 mocked
+  tests. Its default DEV plan was a no-op; an opt-in plan for ALB access logs
+  and Container Insights reported six additions, two changes and no destroys.
+  No apply occurred. That plan does not create an alarm while desired count is
+  zero, configure an SNS recipient, or solve empty target-group detection.
+  The proposed log lifecycle deletes objects after 30 days and requires a
+  retention and privacy decision before use.
 - The owner rejected HTTP origin traffic even for DEV. Terraform now rejects
   enabling the historical HTTP-only CloudFront experiment. The default live
   plan remains a no-op, ECS remains at zero, and no TLS API origin has been

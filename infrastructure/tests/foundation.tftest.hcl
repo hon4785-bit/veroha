@@ -96,6 +96,79 @@ run "dev_foundation_plan" {
     )
     error_message = "Backend target 5xx and unhealthy target alarms must use the reviewed thresholds."
   }
+
+  assert {
+    condition = (
+      var.enable_alb_access_logs == false &&
+      length(aws_s3_bucket.alb_access_logs) == 0 &&
+      length(aws_lb.backend.access_logs) == 0 &&
+      var.enable_ecs_task_monitoring == false &&
+      length(aws_cloudwatch_metric_alarm.ecs_running_below_desired) == 0 &&
+      var.enable_alarm_notifications == false &&
+      length(aws_cloudwatch_metric_alarm.alb_5xx.alarm_actions) == 0
+    )
+    error_message = "Logging, Container Insights alarms, and SNS notifications must all remain off by default."
+  }
+}
+
+run "optional_logging_task_monitoring_and_existing_notification_destination" {
+  command = plan
+
+  variables {
+    environment                  = "dev"
+    aws_account_id               = "123456789012"
+    enable_alb_access_logs       = true
+    enable_ecs_task_monitoring   = true
+    enable_alarm_notifications   = true
+    alarm_notification_topic_arn = "arn:aws:sns:ap-south-1:123456789012:veroha-dev-alarms"
+  }
+
+  assert {
+    condition = (
+      length(aws_s3_bucket.alb_access_logs) == 1 &&
+      aws_s3_bucket.alb_access_logs[0].force_destroy == false &&
+      aws_s3_bucket_public_access_block.alb_access_logs[0].block_public_acls &&
+      aws_s3_bucket_public_access_block.alb_access_logs[0].block_public_policy &&
+      aws_s3_bucket_ownership_controls.alb_access_logs[0].rule[0].object_ownership == "BucketOwnerEnforced" &&
+      one(one(aws_s3_bucket_server_side_encryption_configuration.alb_access_logs[0].rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256" &&
+      aws_s3_bucket_lifecycle_configuration.alb_access_logs[0].rule[0].expiration[0].days == 30 &&
+      aws_lb.backend.access_logs[0].enabled
+    )
+    error_message = "Optional ALB logs must use a private, encrypted, non-destructive bucket with 30-day expiration."
+  }
+
+  assert {
+    condition = (
+      var.desired_count == 0 &&
+      one(aws_ecs_cluster.backend.setting).name == "containerInsights" &&
+      one(aws_ecs_cluster.backend.setting).value == "enabled" &&
+      length(aws_cloudwatch_metric_alarm.ecs_running_below_desired) == 0
+    )
+    error_message = "The running-task alarm must not exist while Terraform intentionally configures desired_count zero."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.alb_5xx.alarm_actions == toset([var.alarm_notification_topic_arn]) &&
+      aws_cloudwatch_metric_alarm.target_5xx.alarm_actions == toset([var.alarm_notification_topic_arn]) &&
+      aws_cloudwatch_metric_alarm.database_cpu.alarm_actions == toset([var.alarm_notification_topic_arn]) &&
+      aws_cloudwatch_metric_alarm.database_storage.alarm_actions == toset([var.alarm_notification_topic_arn]) &&
+      length(aws_s3_bucket_policy.alb_access_logs) == 1
+    )
+    error_message = "Existing 5xx alarms must use only the explicitly supplied SNS topic; the dedicated log bucket policy must be created."
+  }
+}
+
+run "notifications_require_an_existing_destination" {
+  command = plan
+
+  variables {
+    environment                = "dev"
+    aws_account_id             = "123456789012"
+    enable_alarm_notifications = true
+  }
+
+  expect_failures = [var.enable_alarm_notifications]
 }
 
 run "running_tasks_require_tls" {

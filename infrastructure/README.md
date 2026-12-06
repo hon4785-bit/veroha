@@ -58,16 +58,56 @@ is not deployment evidence; verify actual AWS state after each apply.
   abuse/rate-limit requirements are settled, and an ACL plus managed rules add
   recurring cost. Revisit WAF before sensitive/public launch traffic with a
   documented rule design and cost estimate.
-- CloudWatch log retention is 30 days. The DEV alarms below have no
-  notification actions: operators must inspect CloudWatch until an owner,
-  destination, and tested delivery are configured. They are not a complete
-  alerting system.
+- CloudWatch log retention is 30 days. Alarm notification actions are disabled
+  unless `enable_alarm_notifications` is explicitly enabled with an existing,
+  verified SNS topic ARN. Terraform creates no topic or subscription and does
+  not invent a recipient. Delivery and subscription ownership must be tested
+  separately; without a destination, operators must inspect CloudWatch.
 - PostgreSQL and upgrade export log groups have explicit 30-day retention.
 - The ALB health check is the existing process-liveness `GET /health`; it
   does not test the database.
--   This DEV root does not configure account-level CloudTrail or ALB access-log
-  storage. Verify a protected CloudTrail trail and configure durable ALB logs
-  and tested alarm notifications before customer or sensitive traffic.
+- Account-level CloudTrail is outside this root. Verify a protected trail
+  before customer or sensitive traffic.
+- ALB access logs are disabled by default. Setting
+  `enable_alb_access_logs = true` creates a dedicated, private S3 bucket
+  (separate from the Terraform state bucket), enables AWS-managed AES-256
+  encryption, blocks public access, restricts writes to the ELB log-delivery
+  service with an ALB source ARN condition and account-scoped object prefix, and
+  expires objects after 30 days.
+  `force_destroy` is false and Terraform `prevent_destroy` protects the bucket.
+  This adds S3 storage/request charges. ALB access logs can include request
+  paths and query strings; they are not redacted by this configuration. Keep
+  the bucket private, restrict operator access, and do not enable logging for
+  sensitive request traffic without an approved data-handling review. Verify
+  delivery and the AWS-documented source ARN condition in the target account
+  after an approved apply. Lifecycle expiration deletes logs asynchronously
+  after 30 days and is an irreversible retention decision; versioning can
+  leave noncurrent versions.
+  No log bucket is created unless the flag is explicitly enabled.
+- ECS Container Insights and the running-task alarm are disabled by default.
+  Setting `enable_ecs_task_monitoring = true` enables Container Insights. The
+  alarm is created only when Terraform's `desired_count` is greater than zero;
+  it alarms when `RunningTaskCount` is below one or missing for two 5-minute
+  periods. This avoids depending on a `DesiredTaskCount` metric and avoids an
+  alarm resource entirely for the intentional `desired_count = 0`. Missing
+  running-task metrics are treated as breaching only when the configured
+  desired count is positive. Container Insights can incur additional
+  CloudWatch charges. Metric publication and alarm behavior still require
+  live verification after approved enablement; tests and plans do not verify
+  them. The current zero-task safety gate prevents testing a positive desired
+  count. This static Terraform count does not track out-of-band scaling.
+- **Empty target-group detection is unresolved.** AWS documents that ALB
+  metrics are reported only while requests flow through the load balancer,
+  and that `HealthyHostCount` is reported only when targets are registered.
+  Health-check requests do not count as traffic. Therefore an empty target
+  group or an idle ALB can have no `HealthyHostCount` time series; `FILL`
+  cannot be relied on to create a metric series from no source data, and
+  missing-data-as-nonbreaching cannot detect the condition. The proposed
+  metric-math empty-target alarm was removed rather than claim coverage.
+  Existing ALB 5xx alarms can report 503s only when client requests arrive.
+  A continuous synthetic probe or independent target-state observer is
+  required for dependable empty-target detection; neither is implemented or
+  approved here.
 - UAT and production tfvars files are reserved examples only; this Terraform
   root rejects those environments and must not be used to provision them.
 
@@ -82,12 +122,18 @@ is not deployment evidence; verify actual AWS state after each apply.
 | Database CPU | Average RDS CPU above 80% in each of two 5-minute periods. |
 | Database free storage | Minimum RDS free storage below 5 GiB in each of two 5-minute periods. |
 
-These are DEV starting thresholds, not tuned service objectives. Missing data
-is treated as non-breaching: in particular, the target alarm does not detect
-an empty target group or a stopped service. The target alarms cover the
-existing public ALB target group, not the unprovisioned private API edge.
-Add deployment-specific availability and edge monitoring before starting
-tasks. There is no configured operator notification or tested alert delivery.
+These are DEV starting thresholds, not tuned service objectives. Existing
+target alarms treat missing data as non-breaching and do not reliably detect
+an empty target group. The optional Container Insights alarm detects a missing
+or zero `RunningTaskCount` only when Terraform configures a positive desired
+count; it does not depend on `DesiredTaskCount`. The ALB-generated and
+target-generated 5xx alarms remain in place and trigger only when requests
+arrive. These alarms cover the existing public ALB target group, not the
+unprovisioned private API edge. All alarm actions default to empty;
+notification actions (including the existing database alarms) are attached
+only when an existing SNS topic is explicitly selected.
+There is no configured operator destination or tested alert delivery by
+default.
 
 ## Domain and HTTPS preparation
 
@@ -226,10 +272,10 @@ NAT can add charges. No WAF is included. A current cost estimate was not
 generated for this verification; obtain one in AWS Pricing Calculator before
 capacity changes or ongoing-spend decisions.
 
-The ECS service has no autoscaling or alert notification integration in this
-DEV slice. One task, single-AZ RDS, no ALB access logs, and no WAF are not a
-production availability/security posture; define and review those controls
-before customer traffic.
+The ECS service has no autoscaling. Access logs, Container Insights alarms,
+and notification actions remain disabled by default. One task, single-AZ RDS,
+and no WAF are not a production availability/security posture; define and
+review those controls before customer traffic.
 
 API Gateway, a separate CloudFront distribution, Redis/Valkey,
 customer-managed KMS, SQS and SES remain deferred. No WAF is added until the
