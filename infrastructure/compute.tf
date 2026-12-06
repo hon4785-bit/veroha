@@ -354,7 +354,7 @@ resource "aws_ecs_service" "backend" {
   lifecycle {
     precondition {
       condition     = var.desired_count == 0
-      error_message = "Catalog tasks are blocked: the backend emits wildcard catalog CORS and verified DB TLS/credentials require operational verification. Resolve and review these prerequisites before removing this gate."
+      error_message = "Catalog tasks are blocked: the backend emits wildcard catalog CORS, and the dedicated DB role/secret, pinned RDS CA TLS, and verified connectivity require operational verification. Resolve and review these prerequisites before removing this gate."
     }
   }
 

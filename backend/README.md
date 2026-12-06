@@ -19,19 +19,39 @@ npm start
 
 `DATABASE_URL` is mandatory at startup. Supply it via the ECS secrets mechanism
 in deployed environments, not in the image. Production requires exactly one
-`sslmode=verify-full` parameter so the database certificate and hostname are
-verified; use the approved RDS CA trust chain. `PORT` defaults to 3000 and the
-server listens on all interfaces.
+`sslmode=require` and one `sslaccept=strict` parameter. This is deliberately
+Prisma-specific: the pinned Prisma PostgreSQL connector does not implement
+libpq's `sslmode=verify-full` or `sslrootcert` parameters, and an unsupported
+`sslmode` silently falls back to `prefer`. The strict mode requires TLS and
+validates the server certificate against system trust, including hostname
+verification. The runtime image installs the AWS RDS `ap-south-1` CA bundle
+into the system trust store after fetching it from AWS's regional trust store
+and checking a pinned SHA-256 digest during image build. Refreshing the bundle
+requires an explicitly reviewed digest update and a rebuilt/scanned image.
+Production URLs cannot override the connection `host` or add an `sslcert`
+trust root. Migration CLI invocations do not pass through the application's
+environment validation; the controlled migration runtime must separately use
+the strict URL and install the approved CA. The production runtime image does
+not include the Prisma CLI.
+`PORT` defaults to 3000 and the server listens on all interfaces.
 
-The DEV ECS task instead receives non-secret `DATABASE_HOST` and
-`DATABASE_NAME` values and builds a credential-free PostgreSQL URL with TLS
-(`sslmode=verify-full`). This is sufficient for the current process-only health
-API, which does not connect to PostgreSQL. The RDS master password remains in
-its AWS-managed Secrets Manager secret and is not exposed to either ECS role.
-The catalog module queries PostgreSQL and cannot use this credential-free
-configuration. Before enabling it against RDS, create a least-privilege
-application database role/secret and configure certificate verification with
-an approved RDS CA trust bundle; do not grant the task master-secret access.
+The DEV ECS task receives non-secret `DATABASE_HOST` and `DATABASE_NAME`
+values and constructs a credential-free URL with Prisma's strict TLS
+parameters. The pinned regional RDS CA bundle is in the image's system trust
+store. This is sufficient for the current process-only
+health API, which does not connect to PostgreSQL. The RDS master password
+remains in its AWS-managed Secrets Manager secret and is not exposed to either
+ECS role. The catalog module requires a dedicated, least-privilege application
+database role. Once provisioned by an authorized operator, its complete
+PostgreSQL connection URL belongs in the dedicated
+`veroha-dev-catalog-database-url` Secrets Manager secret; it must include the
+correct DEV hostname/database and both required TLS parameters. ECS injects
+only that secret as `DATABASE_URL`, using the execution role's resource-scoped
+`GetSecretValue` permission. Never put credentials in Terraform variables,
+task-definition plaintext environment, command arguments, logs, or source
+control, and never grant either ECS role access to the RDS master secret.
+Secret creation, database grants, migrations and connectivity verification
+remain separate, approval-gated operator actions; no migration runs at startup.
 
 `GET /health` is process liveness only (200 `{"status":"ok"}`); it does not
 check PostgreSQL or establish database readiness. It may be used for an ALB

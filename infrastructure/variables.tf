@@ -122,7 +122,7 @@ variable "backend_image" {
 }
 
 variable "catalog_database_secret_arn" {
-  description = "ARN of an independently bootstrapped Secrets Manager secret containing the complete catalog application DATABASE_URL; never the RDS master secret."
+  description = "ARN of the dedicated Secrets Manager secret containing the least-privilege catalog DATABASE_URL with Prisma sslmode=require and sslaccept=strict; never the RDS master secret."
   type        = string
   default     = null
   nullable    = true

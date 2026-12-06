@@ -112,9 +112,10 @@ run "dedicated_secret_injection_and_https" {
   assert {
     condition = (
       length(local.backend_secrets) == 1 &&
-      one([for item in local.backend_secrets : item.valueFrom if item.name == "DATABASE_URL"]) == var.catalog_database_secret_arn
+      one([for item in local.backend_secrets : item.valueFrom if item.name == "DATABASE_URL"]) == var.catalog_database_secret_arn &&
+      alltrue([for item in local.backend_environment : !contains(["DATABASE_URL", "DB_PASSWORD", "DATABASE_PASSWORD"], item.name)])
     )
-    error_message = "Only the dedicated secret ARN must be injected as DATABASE_URL."
+    error_message = "Only the dedicated secret ARN may supply DATABASE_URL; credentials must not appear in plaintext task environment."
   }
 
   assert {

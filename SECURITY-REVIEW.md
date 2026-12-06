@@ -4,14 +4,12 @@
 
 ## Candidate
 
-The AMD64 image `dev-security-minimatch-scan-20261206-amd64` has digest
-`sha256:b9da871b1fbd2c00526f20cb4cdd575d15bde68e31d645b011706666f644f01f`.
-ECR Basic scanning completed at 12:44:09 +05:30 and reported no findings.
+The AMD64 image `dev-security-rds-tls-final-20261206-amd64` has digest
+`sha256:dc8c2958c7072cf37af0a92b2a89b5e829dd3cecdbec9d04c9f8806270a3a027`.
+ECR Basic scanning completed at 13:41:01 +05:30 and reported no findings.
 This is not a comprehensive vulnerability assessment or a deployment
-approval. The image was built from the current Dockerfile and dependency lock.
-The separate OCI index `dev-security-minimatch-20261206-amd64` contains the
-same AMD64 manifest and build attestation, but ECR Basic cannot scan the index.
-The platform-only tag does not contain the attestation.
+approval. The image was built from the current Dockerfile, source and
+dependency lock. This single-platform build did not produce an attestation.
 
 The candidate uses Alpine 3.22 with Alpine's Node 22.23.5 package, rather
 than Debian Trixie or the official Node Alpine image. The base image digest
@@ -76,16 +74,53 @@ patched version was identified; Jest coverage and representative include and
 exclude checks passed. Revisit this override when upstream supports a patched
 version. The full and production-only backend audits now report zero findings.
 
+`npm ls` and `npm explain` show `@jest/transform` / `babel-jest` ->
+`babel-plugin-istanbul` 8.0.2 -> `test-exclude` 7.0.2, which declares
+`minimatch` `^10.2.2`; the lockfile previously resolved 10.2.6. The scoped
+override resolves 11.0.10 only under `test-exclude`. The latest published
+`test-exclude` 8.0.0 still requests `^10.2.2`, while all published 10.x
+versions are within the first advisory's affected range.
+
+The [upstream changelog](https://github.com/isaacs/minimatch/blob/v11.0.10/changelog.md#110)
+identifies a new non-recursive matcher, removed APIs including `makeRe()` and
+`AST`, and some changed path matching behavior. `test-exclude` uses the named
+`minimatch` function rather than those removed APIs. Neither package declares
+peer dependencies; minimatch 11 supports Node 20 or 22+, and this backend
+requires Node 22. Comparing 16 coverage patterns across 12 representative
+paths using versions 10.2.6 and 11.0.10 found no differences; this is not
+exhaustive. The override affects build/test tooling, not pruned production
+dependencies, NestJS or Prisma runtime. It is retained as a tested temporary
+mitigation, not a guarantee of upstream compatibility; monitor its upstream
+dependency range and rerun coverage checks on upgrades.
+
+## Database TLS review
+
+The pinned [Prisma URL parser](https://github.com/prisma/prisma-engines/blob/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/quaint/src/connector/postgres/url.rs)
+does not implement libpq's `sslmode=verify-full` or `sslrootcert`; an
+unsupported SSL mode can retain the default `prefer`. Production application
+URLs now require `sslmode=require&sslaccept=strict` and cannot override
+`host` or `sslcert`. Prisma's
+[TLS builder](https://github.com/prisma/prisma-engines/blob/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/quaint/src/connector/postgres/native/mod.rs)
+uses native TLS verification in strict mode. The container installs the
+SHA-256-pinned AWS regional RDS CA bundle as individual system trust roots.
+
+An isolated PostgreSQL TLS test with synthetic CA certificates verified that
+the runtime query engine connects with a trusted matching hostname, rejects an
+untrusted CA and rejects a mismatched hostname. A separate Prisma migration
+CLI test connected and applied all migrations with valid TLS and rejected a
+mismatched hostname. This is not evidence of a successful RDS connection.
+The migration CLI does not use application URL validation; its controlled
+runtime must independently enforce strict parameters and the correct CA.
+
 ## Validation and release gates
 
 - The AMD64 build and local `/health` smoke test passed. The endpoint is
   liveness only; it does not verify PostgreSQL.
-- The previous system-linked candidate passed all three migrations and Prisma
-  write, catalog read, price-constraint and guest-cart tests on isolated
-  disposable PostgreSQL 16 using synthetic data. The new candidate's database
-  integration was not retested; neither test covered RDS, TLS or deployed
-  credentials.
-- Backend lint, typecheck and Jest with coverage passed (96 passed, 7 skipped).
+- All three migrations and the catalog and cart PostgreSQL integration suites
+  passed on disposable isolated PostgreSQL 16 with synthetic data. These tests
+  used a test image from before the final URL-parameter guard; they did not
+  cover RDS or deployed credentials.
+- Backend lint, typecheck and Jest with coverage passed (97 passed, 7 skipped).
   Representative `test-exclude` include/exclude checks also passed.
 - ECS remains gated at zero. A security owner must review the candidate and
   its complete dependency inventory before release.

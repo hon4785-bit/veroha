@@ -2,7 +2,7 @@ import { validateEnvironment } from '../src/config/environment';
 
 describe('environment validation', () => {
   const database = 'postgresql://test:test@localhost:5432/test';
-  const productionDatabase = `${database}?sslmode=verify-full`;
+  const productionDatabase = `${database}?sslmode=require&sslaccept=strict`;
 
   it('sets safe defaults and parses the port', () => {
     expect(validateEnvironment({ DATABASE_URL: database })).toEqual({
@@ -27,19 +27,39 @@ describe('environment validation', () => {
     expect(url.pathname).toBe('/veroha_dev');
     expect(url.username).toBe('');
     expect(url.password).toBe('');
-    expect(url.searchParams.get('sslmode')).toBe('verify-full');
+    expect(url.searchParams.get('sslmode')).toBe('require');
   });
 
-  it('requires exactly verified TLS for production database URLs', () => {
+  it('builds production PostgreSQL URLs with Prisma strict TLS settings', () => {
+    const environment = validateEnvironment({
+      NODE_ENV: 'production',
+      DATABASE_HOST: 'veroha-dev-postgres.example.ap-south-1.rds.amazonaws.com',
+      DATABASE_NAME: 'veroha_dev',
+    });
+    const url = new URL(environment.DATABASE_URL);
+
+    expect(url.searchParams.getAll('sslmode')).toEqual(['require']);
+    expect(url.searchParams.getAll('sslaccept')).toEqual(['strict']);
+    expect(url.username).toBe('');
+    expect(url.password).toBe('');
+  });
+
+  it('requires Prisma strict TLS settings for production database URLs', () => {
     expect(validateEnvironment({ DATABASE_URL: productionDatabase, NODE_ENV: 'production' }).DATABASE_URL)
       .toBe(productionDatabase);
     for (const url of [
       database,
       `${database}?sslmode=require`,
       `${productionDatabase}&sslmode=require`,
+      `${database}?sslmode=verify-full&sslaccept=strict`,
+      `${database}?sslmode=require&sslaccept=accept_invalid_certs`,
+      `${productionDatabase}&sslaccept=accept_invalid_certs`,
+      `${productionDatabase}&sslrootcert=/tmp/untrusted.pem`,
+      `${productionDatabase}&sslcert=/tmp/untrusted.pem`,
+      `${productionDatabase}&host=/tmp`,
     ]) {
       expect(() => validateEnvironment({ DATABASE_URL: url, NODE_ENV: 'production' }))
-        .toThrow('Production DATABASE_URL must use sslmode=verify-full');
+        .toThrow(/Production DATABASE_URL must (use sslmode=require&sslaccept=strict|not include unsupported sslrootcert|use the URL hostname and system CA trust)/);
     }
   });
 

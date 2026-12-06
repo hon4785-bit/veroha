@@ -24,6 +24,7 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 | Hardened backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-hardening-20261206-amd64`, `linux/amd64`, digest `sha256:851aa20cc6fb9af1facaf928f1dc2deba71f22ab7c365f406591c75518f12937`; scan completed with 4 HIGH and 2 MEDIUM findings |
 | System-linked backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-systemnode-20261206-amd64`, `linux/amd64`, digest `sha256:0b1764b071899f123ba006a3fa09fec092689ff8488fece44fc4649499a4b44e`; ECR Basic scan completed with no findings, subject to independent review |
 | Updated backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-minimatch-scan-20261206-amd64`, `linux/amd64`, digest `sha256:b9da871b1fbd2c00526f20cb4cdd575d15bde68e31d645b011706666f644f01f`; ECR Basic scan completed with no findings, subject to independent review |
+| RDS TLS backend candidate in ECR | SCANNED / DEPLOYMENT BLOCKED | `dev-security-rds-tls-final-20261206-amd64`, `linux/amd64`, digest `sha256:dc8c2958c7072cf37af0a92b2a89b5e829dd3cecdbec9d04c9f8806270a3a027`; ECR Basic scan completed with no findings, subject to independent review |
 | ALB backend endpoint | BLOCKED | No ACM certificate or DNS; `backend_endpoint` is null. HTTP returns 503 for `/health` and catalog paths because there are no tasks |
 | Product catalog | IMPLEMENTED LOCALLY / NOT DEPLOYED | Product API and migrations tested against disposable PostgreSQL; synthetic data only |
 | Guest cart | IMPLEMENTED LOCALLY / NOT DEPLOYED | Desktop and mobile real-browser flows passed against the local API and disposable PostgreSQL; AWS cart remains disabled |
@@ -121,6 +122,28 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
   change was made during this cycle.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
+
+## TLS and dependency validation: 2026-12-06
+
+- Reviewed the scoped `test-exclude` minimatch 10-to-11 override against
+  upstream changes, peer/Node requirements and 192 representative pattern
+  comparisons. It remains a temporary compatibility risk; see the
+  [security review](../../SECURITY-REVIEW.md).
+- Prisma strict TLS uses `sslmode=require&sslaccept=strict`; libpq-style
+  `verify-full` is unsupported by the pinned Prisma engine. The image includes
+  the checksum-pinned regional RDS CA roots. Local synthetic TLS tests verified
+  a successful connection and rejection of an untrusted CA and wrong hostname;
+  migration CLI tests also passed with valid TLS and rejected a wrong hostname.
+- The dedicated DEV RDS instance is private and tagged VEROHA. Its
+  least-privilege application role and secret remain unprovisioned. No RDS
+  connection or migration was performed, and `app-prod-pg` was untouched.
+- ACM has no issued certificate and no approved API hostname is configured.
+  Terraform contains a conditional HTTPS listener and HTTP redirect, but no
+  DNS or listener changes were applied. ECS remains at 0/0/0.
+- Final image `dev-security-rds-tls-final-20261206-amd64` was built and scanned
+  with no ECR Basic findings; independent review and deployment gates remain.
+  Backend lint, typecheck, build, Prisma schema, full and production audits,
+  isolated PostgreSQL integration tests, and Terraform offline tests passed.
 
 ## Development-dependency remediation: 2026-12-06
 

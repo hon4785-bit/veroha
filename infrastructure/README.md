@@ -33,7 +33,18 @@ is not deployment evidence; verify actual AWS state after each apply.
   current health API does not connect to PostgreSQL, so its URL is
   credential-free. Before any data-bearing modules are added, provision a
   separate least-privilege database role/secret and an approved TLS trust
-  configuration.
+  configuration. The backend image pins the AWS `ap-south-1` RDS CA bundle
+  digest and production `DATABASE_URL` validation requires Prisma's
+  `sslmode=require&sslaccept=strict` settings. Prisma's PostgreSQL connector
+  does not support libpq's `verify-full` or `sslrootcert` URL parameters; the
+  strict TLS connector instead verifies the peer against the system trust
+  store, including the hostname, and the image installs the regional RDS CA
+  bundle there. The dedicated application
+  secret must contain the complete URL for the DEV database with both
+  parameters; ECS injects it through Secrets Manager and the execution role's
+  exact-secret `GetSecretValue` permission. The RDS master secret is not
+  interchangeable. Do not put database credentials in tfvars, task-definition
+  plaintext environment, or command-line arguments.
 - The provisioned RDS engine is PostgreSQL 18.3 in `ap-south-1`, verified
   read-only after apply. Instance size is a low-cost DEV starting point, not
   capacity evidence.
@@ -153,9 +164,11 @@ candidate through an approved credential-safe pipeline before considering
 an update to `backend_image`. The service is intentionally gated at
 `desired_count = 0` until the security prerequisites in `compute.tf` are
 reviewed and resolved. The task definition has only non-secret RDS endpoint
-settings; no application database role or secret is provisioned. The RDS
-master credential is not granted to either ECS role. Production database URLs
-must use `sslmode=verify-full`.
+settings unless the dedicated application secret ARN is supplied; no
+application database role or secret is provisioned by Terraform. The RDS
+master credential is not granted to either ECS role. Production database
+URLs must use `sslmode=require&sslaccept=strict` with the approved RDS CA
+bundle available in the runtime image's trust store.
 
 The single NAT gateway, ALB, RDS instance, storage/backups and CloudWatch
 ingestion incur recurring costs even with ECS at zero tasks. NAT gateway and

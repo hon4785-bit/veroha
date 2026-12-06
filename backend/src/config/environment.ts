@@ -55,8 +55,16 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
   }
   if (nodeEnv === 'production') {
     const sslModes = database.searchParams.getAll('sslmode');
-    if (sslModes.length !== 1 || sslModes[0] !== 'verify-full') {
-      throw new Error('Production DATABASE_URL must use sslmode=verify-full');
+    const sslAcceptModes = database.searchParams.getAll('sslaccept');
+    if (sslModes.length !== 1 || sslModes[0] !== 'require' ||
+        sslAcceptModes.length !== 1 || sslAcceptModes[0] !== 'strict') {
+      throw new Error('Production DATABASE_URL must use sslmode=require&sslaccept=strict');
+    }
+    if (database.searchParams.has('sslrootcert')) {
+      throw new Error('Production DATABASE_URL must not include unsupported sslrootcert');
+    }
+    if (database.searchParams.has('host') || database.searchParams.has('sslcert')) {
+      throw new Error('Production DATABASE_URL must use the URL hostname and system CA trust');
     }
   }
 
@@ -94,6 +102,12 @@ function buildDatabaseUrl(input: Record<string, unknown>): string {
   // TLS URL without credentials; catalog access still needs a least-privilege role.
   const url = new URL(`postgresql://${host}:5432/`);
   url.pathname = `/${encodeURIComponent(name)}`;
-  url.searchParams.set('sslmode', 'verify-full');
+  // Prisma's PostgreSQL connector does not implement libpq's verify-full or
+  // sslrootcert parameters. Use its supported strict TLS mode; the AWS RDS CA
+  // bundle is installed into the container's system trust store.
+  url.searchParams.set('sslmode', 'require');
+  if (input.NODE_ENV === 'production') {
+    url.searchParams.set('sslaccept', 'strict');
+  }
   return url.toString();
 }

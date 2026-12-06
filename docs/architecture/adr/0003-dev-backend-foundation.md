@@ -55,7 +55,12 @@ unconfirmed ownership and must not be modified.
   application DB role and secret, apply migrations to the dedicated database,
   verify the RDS CA trust chain, and resolve the catalog API's wildcard CORS
   policy. Never grant the ECS roles access to the RDS-managed master secret.
-- Production database URLs must use TLS with `sslmode=verify-full`.
+- The pinned Prisma PostgreSQL connector does not implement libpq's
+  `sslmode=verify-full` or `sslrootcert` parameters; unsupported `sslmode`
+  values can fall back to `prefer`. Production connection URLs must use
+  Prisma's `sslmode=require&sslaccept=strict`. The runtime image installs the
+  pinned AWS regional RDS CA bundle in its system trust store, which the strict
+  TLS connector uses to verify the certificate chain and hostname.
 - Infra code is not evidence that resources exist. Verify AWS state after
   apply, and review the account, state, plan, TLS certificate, cost and image
   flow before each subsequent apply.

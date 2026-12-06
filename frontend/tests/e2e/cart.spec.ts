@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("guest can add, persist, change and remove an item using server totals", async ({ page }) => {
+test("customer can browse from home, add to cart, and manage server totals", async ({ page }) => {
   const token = "A".repeat(43);
   let quantity = 0;
   const product = {
@@ -30,6 +30,8 @@ test("guest can add, persist, change and remove an item using server totals", as
     };
     if (request.method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });
+    } else if (url.pathname === "/v1/products") {
+      await route.fulfill({ json: { items: [product], page: 1, pageSize: 12, total: 1 }, headers });
     } else if (url.pathname === "/v1/products/fixture-product") {
       await route.fulfill({ json: product, headers });
     } else if (url.pathname === "/v1/cart" && request.method() === "POST") {
@@ -50,7 +52,12 @@ test("guest can add, persist, change and remove an item using server totals", as
     }
   });
 
-  await page.goto("/product?slug=fixture-product");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Browse products" }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await page.getByRole("link", { name: /Fixture Product/ }).click();
+  await expect(page).toHaveURL(/\/products\/fixture-product$/);
+  await expect(page.getByRole("heading", { name: "Fixture Product" })).toBeVisible();
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText("Added to cart.")).toBeVisible();
   await page.getByRole("link", { name: "Cart, 1 item" }).click();
