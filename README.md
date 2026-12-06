@@ -14,7 +14,27 @@ The v1 architecture intentionally defers API Gateway, a separate CloudFront dist
 
 ## Repository status
 
-The project is at its initial foundation stage. Cloud resources and deployments are not considered complete until provisioned and verified in an authorized AWS account. Never commit credentials or production data.
+The [Amplify marketing site](https://main.d3i8hh32hc6gck.amplifyapp.com/)
+is live. The DEV backend foundation and private database are provisioned, but
+the ECS service is stopped and no live catalog or cart API is connected.
+Authentication, checkout, payments and admin workflows are not implemented.
+See the [deployment status](./docs/operations/day1-deployment-status.md) and
+[security review](./SECURITY-REVIEW.md) for verified evidence and blockers.
+Never commit credentials or production data.
+
+## Launch checklist
+
+- [ ] Review and approve the scanned backend image and deployment controls.
+- [ ] Provision least-privilege DEV database roles and secrets; verify RDS TLS,
+  connectivity and controlled migrations from the intended environment.
+- [ ] Establish and verify a secure AWS-provided HTTPS API endpoint.
+- [ ] Deploy and verify ECS task health, ALB targets, API and operational logs.
+- [ ] Connect Amplify to the real API and verify the customer journey using
+  approved catalog data; do not treat synthetic tests as launch evidence.
+- [ ] Implement and verify customer authentication, address, checkout, orders,
+  payment verification, and authorized admin operations.
+- [ ] Review cart abuse controls, WAF, alert delivery, audit logging, rollback
+  and production deployment approvals.
 
 ## Custom agents
 

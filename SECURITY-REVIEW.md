@@ -114,6 +114,12 @@ runtime must independently enforce strict parameters and the correct CA.
 
 ## Validation and release gates
 
+- A further independent automated review on 2026-12-06 rechecked the ECR
+  digest and completed Basic scan and identified no exploitable vulnerability
+  in its reviewed scope. It confirmed the non-root runtime and dev-only
+  `minimatch` override. It did not establish release approval or live RDS
+  connectivity; the root AWS session and missing image attestation remain
+  operational risks.
 - An independent automated review on 2026-12-06 verified the ECR digest and
   completed Basic scan and reported no additional vulnerabilities in the
   reviewed image configuration and dependency override. It independently

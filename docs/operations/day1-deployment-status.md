@@ -123,6 +123,45 @@ and the applied DEV backend foundation. No live ecommerce API is deployed.
 - GitHub Actions run `46779084108` completed successfully for documentation
   commit `5ac3749`.
 
+## AWS-provided endpoint request: 2026-12-06
+
+- The owner selected the existing Amplify default HTTPS hostname and asked for
+  an AWS-provided HTTPS API hostname; no custom domain purchase or DNS change
+  is authorized. The frontend homepage returned HTTP 200. AWS documents
+  Amplify reverse-proxy rewrites with an HTTPS destination; the current ALB
+  has no HTTPS certificate or listener.
+- The candidate API edge is a separate API-only CloudFront distribution with
+  a VPC origin and internal ALB. It would provide a default CloudFront HTTPS
+  browser endpoint without custom DNS. The proposed CloudFront-to-ALB and
+  ALB-to-task HTTP connections would be private but not TLS-encrypted; this
+  needs an explicit security decision before sensitive traffic. No API edge,
+  HTTPS endpoint, method forwarding or origin isolation has been deployed or
+  verified. Default-off Terraform and mocked tests prepare this candidate;
+  AWS-managed security group creation and lookup remain unverified. See
+  [ADR 0004](../architecture/adr/0004-dev-api-cloudfront-vpc-origin.md).
+  A later custom domain would require certificate and DNS approval.
+- The candidate digest remains
+  `sha256:dc8c2958c7072cf37af0a92b2a89b5e829dd3cecdbec9d04c9f8806270a3a027`;
+  ECR Basic scan completed with no findings, and an independent automated
+  image review found no exploitable vulnerability in its reviewed scope.
+  Scan results alone are not release approval.
+- Terraform 1.10.5 formatting, initialization against the existing DEV
+  S3 backend, validation, 10 mocked tests and a live refresh plan with the API
+  edge disabled passed; the plan reported no changes. No Terraform apply was
+  run. A separate unsaved opt-in plan reported 9 additions, 1 change and no
+  deletions; it is not an approval or a guarantee of later apply behavior.
+  These tests do not verify the enabled edge against AWS.
+- The ECS service is 0 desired / 0 running / 0 pending and its existing task
+  definition still references the bootstrap image. The dedicated DEV RDS
+  application secret, live TLS connectivity and controlled migrations remain
+  unverified. Guest cart is production-disabled pending abuse controls.
+- CloudWatch reported the DEV ALB 5xx alarm in `ALARM`, then `OK` at
+  15:11:34 +05:30; it has no alarm actions. No backend log streams were
+  present when inspected. Investigate the 5xx event before release; an empty
+  log group is not evidence of healthy application startup.
+- Cognito/OTP, address, checkout, orders, Razorpay verification and admin/RBAC
+  are not implemented. Do not claim a complete ecommerce deployment.
+
 ## Domain and deployment prerequisites: 2026-12-06
 
 - The authenticated Route 53 Domains availability checks returned `DONT_KNOW`

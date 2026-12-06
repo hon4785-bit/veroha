@@ -8,6 +8,11 @@ output "backend_endpoint" {
   value       = var.certificate_arn == null ? null : "https://${var.api_hostname}"
 }
 
+output "dev_api_cloudfront_endpoint" {
+  description = "Optional DEV CloudFront HTTPS endpoint; preparation only, not evidence of readiness or approval for sensitive traffic."
+  value       = var.enable_dev_api_cloudfront ? "https://${aws_cloudfront_distribution.dev_api[0].domain_name}" : null
+}
+
 output "database_endpoint" {
   description = "Private RDS endpoint hostname; no database credentials are output."
   value       = aws_db_instance.postgres.address

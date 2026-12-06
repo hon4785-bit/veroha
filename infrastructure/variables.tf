@@ -24,6 +24,12 @@ variable "additional_tags" {
   default     = {}
 }
 
+variable "enable_dev_api_cloudfront" {
+  description = "Prepare a DEV-only API CloudFront distribution and private HTTP VPC origin. OFF by default; not approved for sensitive traffic."
+  type        = bool
+  default     = false
+}
+
 variable "vpc_cidr" {
   description = "CIDR for the new, dedicated DEV VPC. This root never adopts or changes the default VPC."
   type        = string

@@ -360,7 +360,7 @@ resource "aws_ecs_service" "backend" {
 
   network_configuration {
     subnets          = [for subnet in aws_subnet.application : subnet.id]
-    security_groups  = [aws_security_group.application.id]
+    security_groups  = concat([aws_security_group.application.id], aws_security_group.private_api_tasks[*].id)
     assign_public_ip = false
   }
 
@@ -370,6 +370,15 @@ resource "aws_ecs_service" "backend" {
     container_port   = 3000
   }
 
+  dynamic "load_balancer" {
+    for_each = var.enable_dev_api_cloudfront ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.private_api[0].arn
+      container_name   = "backend"
+      container_port   = 3000
+    }
+  }
+
   depends_on = [
     aws_iam_role_policy.execution,
     aws_iam_role_policy.catalog_secret,
@@ -377,6 +386,7 @@ resource "aws_ecs_service" "backend" {
     aws_lb_listener_rule.http_health,
     aws_lb_listener.http_redirect,
     aws_lb_listener.https,
+    aws_lb_listener.private_api,
   ]
 
   tags = {
